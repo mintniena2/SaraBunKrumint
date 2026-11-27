@@ -2,7 +2,7 @@
 // ระบบสร้างเอกสารราชการ (สกร.) - ไฟล์ app.js
 // ขอบกระดาษ: ซ้าย 3ซม. | ขวา 2ซม. | บน 2ซม. | ล่าง 2ซม.
 // ครุฑ: ภายนอก 3ซม. | ภายใน (บันทึกข้อความ) 1.5ซม.
-// หัวข้อ: บันทึกข้อความ 28pt | ส่วนราชการ 20pt
+// หัวข้อบันทึกข้อความ: "บันทึกข้อความ" 28pt | "ส่วนราชการ ที่ วันที่ เรื่อง เรียน" 20pt
 // =========================================================================
 
 const DEFAULT_GARUDA_SVG = `
@@ -25,7 +25,42 @@ function getDefaultThaiMonthYear() {
   return `${months[d.getMonth()]} ${d.getFullYear() + 543}`;
 }
 
+function buildPeopleTableHtml(personList) {
+  const rows = (personList && personList.length > 0)
+    ? personList
+    : [{ id: '', name: '', degree: '', year: '', school: '' }];
+
+  return `
+    <table class="doc-table">
+      <thead>
+        <tr>
+          <th style="width:7%;">ที่</th>
+          <th style="width:15%;">รหัสประจำตัว</th>
+          <th style="width:33%;">ชื่อ - นามสกุล</th>
+          <th style="width:18%;">วุฒิการศึกษา</th>
+          <th style="width:11%;">ปีที่จบ</th>
+          <th style="width:16%;">หมายเหตุ</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map((p, idx) => `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td style="text-align:center;">${esc(p.id || '')}</td>
+            <td>${esc(p.name || '')}</td>
+            <td style="text-align:center;">${esc(p.degree || '')}</td>
+            <td style="text-align:center;">${esc(p.year || '')}</td>
+            <td>${esc(p.school || '')}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+// =========================================================================
 // คลังแบบฟอร์มมาตรฐาน
+// =========================================================================
 const BUILTIN_TEMPLATES = [
   {
     id: 'memo_individual_verify',
@@ -51,47 +86,21 @@ const BUILTIN_TEMPLATES = [
             (singlePerson.school ? ` จากสถานศึกษา <b>${esc(singlePerson.school)}</b>` : '')
           : `นักศึกษาจำนวนทั้งสิ้น <b>${personList.length}</b> ราย ดังบัญชีรายชื่อแนบท้าย`;
 
-        const tableHtml = (!singlePerson && personList.length > 0) ? `
-          <table class="doc-table">
-            <thead>
-              <tr>
-                <th style="width:8%">ที่</th>
-                <th style="width:15%">รหัสประจำตัว</th>
-                <th style="width:32%">ชื่อ - นามสกุล</th>
-                <th style="width:18%">วุฒิการศึกษา</th>
-                <th style="width:12%">ปีที่จบ</th>
-                <th style="width:15%">สถานศึกษา/หมายเหตุ</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${personList.map((p, idx) => `
-                <tr>
-                  <td style="text-align:center">${idx + 1}</td>
-                  <td style="text-align:center">${esc(p.id || '-')}</td>
-                  <td>${esc(p.name)}</td>
-                  <td style="text-align:center">${esc(p.degree || '-')}</td>
-                  <td style="text-align:center">${esc(p.year || '-')}</td>
-                  <td>${esc(p.school || '')}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        ` : '';
+        const tableHtml = (!singlePerson && personList.length > 0) ? buildPeopleTableHtml(personList) : '';
 
         return buildMemoShell(data, `
-          <p class="doc-indent" style="margin-bottom:8px;">
-            ด้วย ข้าพเจ้า ${esc(data.teacherName)} ตำแหน่ง ${esc(data.teacherPos)} มีความจำเป็นต้องขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษาของ ${personText}
-            ${esc(data.note)}
+          <p class="doc-indent" style="margin-bottom:6px;">
+            ด้วย ข้าพเจ้า ${esc(data.teacherName)} ตำแหน่ง ${esc(data.teacherPos)} มีความจำเป็นต้องขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษาของ ${personText} ${esc(data.note)}
           </p>
           ${tableHtml}
-          <p class="doc-indent" style="margin-bottom:8px;">
+          <p class="doc-indent" style="margin-bottom:6px;">
             บัดนี้ ข้าพเจ้าได้รวบรวมสำเนาหนังสือสำคัญแสดงวุฒิการศึกษาของผู้สมัครเรียบร้อยแล้ว จึงขออนุญาตจัดทำหนังสือขอความอนุเคราะห์ตรวจสอบวุฒิการศึกษาไปยังสถานศึกษาเดิม เพื่อยืนยันความถูกต้องตามเอกสารต้นฉบับจริง
           </p>
-          <p class="doc-indent" style="margin-bottom:14px;">
+          <p class="doc-indent" style="margin-bottom:12px;">
             จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต
           </p>
 
-          <table style="width:100%; border-collapse:collapse; margin-top:24px;">
+          <table style="width:100%; border-collapse:collapse; margin-top:20px;">
             <tr>
               <td style="width:45%;"></td>
               <td style="width:55%; text-align:center;">
@@ -102,10 +111,10 @@ const BUILTIN_TEMPLATES = [
             </tr>
           </table>
 
-          <div style="margin-top:30px; border-top:1px dashed #999; padding-top:12px;">
+          <div style="margin-top:24px; border-top:1px dashed #999; padding-top:10px;">
             <div><b>ความเห็นผู้บังคับบัญชา / ผลการตรวจสอบ</b></div>
-            <div style="margin-top:8px;">[ &nbsp; ] อนุญาต / วุฒิการศึกษาถูกต้อง &nbsp;&nbsp;&nbsp;&nbsp; [ &nbsp; ] ไม่อนุญาต / ข้อมูลไม่ตรงต้นฉบับ</div>
-            <div style="margin-top:24px; text-align:right; padding-right:2cm;">
+            <div style="margin-top:6px;">[ ] อนุญาต / วุฒิการศึกษาถูกต้อง &nbsp;&nbsp;&nbsp; [ ] ไม่อนุญาต / ข้อมูลไม่ตรงต้นฉบับ</div>
+            <div style="margin-top:22px; text-align:right; padding-right:1.5cm;">
               ลงชื่อ....................................................ผู้อนุมัติ
             </div>
           </div>
@@ -141,7 +150,6 @@ const BUILTIN_TEMPLATES = [
       const renderSet = (personList, targetSchool) => {
         const toText = targetSchool ? `ผู้อำนวยการ${targetSchool}` : data.to;
 
-        // หน้าที่ 1: หนังสือราชการภายนอก (ครุฑสูง 3 ซม.)
         const letterPage = `
           <div class="a4-page doc-font">
             <table style="width:100%; border-collapse:collapse;">
@@ -161,7 +169,7 @@ const BUILTIN_TEMPLATES = [
               </tr>
             </table>
 
-            <div style="text-align:center; margin-top:12px; margin-bottom:14px;">
+            <div style="text-align:center; margin-top:10px; margin-bottom:12px;">
               ${esc(data.date)}
             </div>
 
@@ -171,12 +179,12 @@ const BUILTIN_TEMPLATES = [
                 <td>${esc(data.subject)}</td>
               </tr>
               <tr>
-                <td style="vertical-align:top; padding-top:4px;">เรียน</td>
-                <td style="padding-top:4px;">${esc(toText)}</td>
+                <td style="vertical-align:top; padding-top:3px;">เรียน</td>
+                <td style="padding-top:3px;">${esc(toText)}</td>
               </tr>
               <tr>
-                <td style="vertical-align:top; padding-top:4px;">สิ่งที่ส่งมาด้วย</td>
-                <td style="padding-top:4px;">
+                <td style="vertical-align:top; padding-top:3px;">สิ่งที่ส่งมาด้วย</td>
+                <td style="padding-top:3px;">
                   <table style="width:100%; border-collapse:collapse;">
                     <tr>
                       <td style="width:65%;">1. บัญชีรายชื่อขอตรวจสอบวุฒิการศึกษา</td>
@@ -191,21 +199,21 @@ const BUILTIN_TEMPLATES = [
               </tr>
             </table>
 
-            <p class="doc-indent" style="margin-top:10px; margin-bottom:8px; text-align:justify;">
+            <p class="doc-indent" style="margin-top:8px; margin-bottom:6px;">
               ด้วย ${esc(data.orgName)} มีความจำเป็นต้องตรวจสอบวุฒิการศึกษาของผู้ที่นำสำเนาหนังสือสำคัญแสดงวุฒิการศึกษามาใช้เป็นหลักฐานการสมัครเข้าเรียนต่อว่าเป็นหนังสือสำคัญแสดงวุฒิการศึกษาที่สถานศึกษาของท่านเป็นผู้ออกให้จริง เพื่อป้องกันการใช้วุฒิการศึกษาปลอม ในการสมัครเป็นนักศึกษา
             </p>
-            <p class="doc-indent" style="margin-bottom:8px; text-align:justify;">
+            <p class="doc-indent" style="margin-bottom:6px;">
               ${esc(data.orgName)} ใคร่ขอความอนุเคราะห์จากท่าน โปรดตรวจสอบสำเนาหนังสือสำคัญแสดงวุฒิการศึกษาดังรายชื่อที่แนบมาพร้อมนี้ ว่าเป็นสำเนาวุฒิการศึกษาที่ออกให้โดยสถานศึกษาของท่าน และมีข้อความตรงตามเอกสารต้นฉบับจริงหรือไม่ โปรดส่งผลการตรวจสอบวุฒิการศึกษา และสำเนาวุฒิการศึกษาที่ผ่านการตรวจสอบให้ทราบภายใน 30 วัน นับแต่วันที่ได้รับหนังสือฉบับนี้
             </p>
-            <p class="doc-indent" style="margin-bottom:20px;">
+            <p class="doc-indent" style="margin-bottom:16px;">
               จึงเรียนมาเพื่อโปรดพิจารณาให้ความอนุเคราะห์ และขอขอบพระคุณเป็นอย่างสูงมา ณ โอกาสนี้
             </p>
 
-            <table style="width:100%; border-collapse:collapse; margin-top:20px;">
+            <table style="width:100%; border-collapse:collapse; margin-top:16px;">
               <tr>
                 <td style="width:42%;"></td>
                 <td style="width:58%; text-align:center;">
-                  <div style="margin-bottom:38px;">ขอแสดงความนับถือ</div>
+                  <div style="margin-bottom:34px;">ขอแสดงความนับถือ</div>
                   <div>(${esc(data.directorName)})</div>
                   <div>${esc(data.directorPos)}</div>
                 </td>
@@ -220,52 +228,26 @@ const BUILTIN_TEMPLATES = [
           </div>
         `;
 
-        // หน้าที่ 2: บัญชีรายชื่อนักศึกษา
-        const listRows = (personList.length > 0 ? personList : [{ id: '', name: '', degree: '', year: '', school: '' }]).map((p, i) => `
-          <tr>
-            <td style="text-align:center;">${i + 1}</td>
-            <td style="text-align:center;">${esc(p.id)}</td>
-            <td>${esc(p.name)}</td>
-            <td style="text-align:center;">${esc(p.degree)}</td>
-            <td style="text-align:center;">${esc(p.year)}</td>
-            <td>${esc(p.school)}</td>
-          </tr>
-        `).join('');
-
         const listPage = `
           <div class="a4-page doc-font">
             <div style="text-align:center; font-weight:bold; font-size:18pt; margin-bottom:2px;">
               ${esc(data.orgName)}
             </div>
-            <div style="text-align:center; font-weight:bold; font-size:17pt; margin-bottom:14px;">
+            <div style="text-align:center; font-weight:bold; font-size:17pt; margin-bottom:12px;">
               บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา
             </div>
 
-            <table class="doc-table">
-              <thead>
-                <tr>
-                  <th style="width:7%;">ที่</th>
-                  <th style="width:15%;">รหัสประจำตัว</th>
-                  <th style="width:33%;">ชื่อ - นามสกุล</th>
-                  <th style="width:18%;">วุฒิการศึกษา</th>
-                  <th style="width:11%;">ปีที่จบ</th>
-                  <th style="width:16%;">หมายเหตุ</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${listRows}
-              </tbody>
-            </table>
+            ${buildPeopleTableHtml(personList)}
 
-            <div style="margin-top:22px; padding-left:15px; line-height:1.6;">
-              <div>[ &nbsp; ] &nbsp;&nbsp; สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............... ราย</div>
-              <div>[ &nbsp; ] &nbsp;&nbsp; เป็นเอกสารที่ไม่ถูกต้อง จำนวน ............... ราย (โปรดระบุรายละเอียดในช่องหมายเหตุ)</div>
+            <div style="margin-top:18px; padding-left:15px; line-height:1.5;">
+              <div>[ ] สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............... ราย</div>
+              <div>[ ] เป็นเอกสารที่ไม่ถูกต้อง จำนวน ............... ราย (โปรดระบุรายละเอียดในช่องหมายเหตุ)</div>
             </div>
 
-            <div style="margin-top:24px; padding-left:15px;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
+            <div style="margin-top:20px; padding-left:15px;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
 
-            <div style="margin-top:26px; margin-left:25%; line-height:1.4;">
-              <div style="margin-bottom:18px;">
+            <div style="margin-top:22px; margin-left:25%; line-height:1.35;">
+              <div style="margin-bottom:16px;">
                 (ลงชื่อ) ........................................................ นายทะเบียน<br/>
                 <span style="padding-left:45px;">( ........................................................ )</span>
               </div>
@@ -275,7 +257,7 @@ const BUILTIN_TEMPLATES = [
               </div>
             </div>
 
-            <div style="text-align:center; margin-top:34px;">
+            <div style="text-align:center; margin-top:30px;">
               โปรดประทับตราสถาบันด้วยจึงสมบูรณ์
             </div>
           </div>
@@ -314,17 +296,17 @@ const BUILTIN_TEMPLATES = [
         : [data.teacherName];
 
       return targets.map(tName => buildMemoShell(data, `
-        <p class="doc-indent" style="margin-bottom:8px;">
+        <p class="doc-indent" style="margin-bottom:6px;">
           ด้วย ข้าพเจ้า ${esc(tName)} ${esc(data.teacherPos)} ได้จัดทำแผนการเรียนรู้${esc(data.planDetail)}
         </p>
-        <p class="doc-indent" style="margin-bottom:8px;">
+        <p class="doc-indent" style="margin-bottom:6px;">
           บัดนี้ ข้าพเจ้า ได้ดำเนินการจัดการแผนการจัดการเรียนรู้ เสร็จสิ้นเรียบร้อย ขอส่งแผนการจัดการการสอนของหลักสูตรส่งเสริมการเรียนรู้เพื่อคุณวุฒิตามระดับการศึกษาขั้นพื้นฐาน พุทธศักราช 2567 ให้กับนักศึกษาระดับมัธยมศึกษาตอนปลาย ประจำภาคเรียนที่ 2 ปีการศึกษา 2569 ตามเอกสารดังแนบ
         </p>
-        <div style="margin-left:2.5cm; margin-bottom:4px;">จึงเรียนมาเพื่อโปรด</div>
+        <div style="margin-left:2.5cm; margin-bottom:2px;">จึงเรียนมาเพื่อโปรด</div>
         <div style="margin-left:2.5cm;">1. ทราบ</div>
-        <div style="margin-left:2.5cm; margin-bottom:18px;">2. อนุญาตแผนการจัดการเรียนรู้รายสัปดาห์ ภาคเรียนที่ 2 ปีการศึกษา 2569</div>
+        <div style="margin-left:2.5cm; margin-bottom:14px;">2. อนุญาตแผนการจัดการเรียนรู้รายสัปดาห์ ภาคเรียนที่ 2 ปีการศึกษา 2569</div>
 
-        <table style="width:100%; border-collapse:collapse; margin-top:20px; margin-bottom:24px;">
+        <table style="width:100%; border-collapse:collapse; margin-top:16px; margin-bottom:20px;">
           <tr>
             <td style="width:45%;"></td>
             <td style="width:55%; text-align:center;">
@@ -334,13 +316,13 @@ const BUILTIN_TEMPLATES = [
           </tr>
         </table>
 
-        <div style="line-height:1.25; margin-top:12px;">
-          <div style="margin-bottom:16px;">
+        <div style="line-height:1.2; margin-top:8px;">
+          <div style="margin-bottom:14px;">
             ลงชื่อ.................................................ประธานกรรมการ<br/>
             <span style="padding-left:38px;">(${esc(data.committee1)})</span><br/>
             <span style="padding-left:48px;">ครูศูนย์การเรียนรู้</span>
           </div>
-          <div style="margin-bottom:16px;">
+          <div style="margin-bottom:14px;">
             ลงชื่อ.................................................กรรมการ<br/>
             <span style="padding-left:38px;">(${esc(data.committee2)})</span><br/>
             <span style="padding-left:48px;">ครูศูนย์การเรียนรู้</span>
@@ -356,11 +338,12 @@ const BUILTIN_TEMPLATES = [
   }
 ];
 
-// โครงร่าง "บันทึกข้อความ": ครุฑ 1.5 ซม. | บันทึกข้อความ 28pt | ส่วนราชการ 20pt
+// โครงร่าง "บันทึกข้อความ":
+// ครุฑ 1.5 ซม. | บันทึกข้อความ 28pt | ส่วนราชการ/ที่/วันที่/เรื่อง/เรียน 20pt ตัวหนา
 function buildMemoShell(data, innerBodyHtml) {
   return `
     <div class="a4-page memo-page doc-font">
-      <table style="width:100%; border-collapse:collapse; margin-bottom:8px;">
+      <table style="width:100%; border-collapse:collapse; margin-bottom:6px;">
         <tr>
           <td style="width:1.6cm; vertical-align:bottom; padding:0;">
             <div style="width:1.5cm; height:1.5cm;" class="garuda-slot">
@@ -373,24 +356,61 @@ function buildMemoShell(data, innerBodyHtml) {
         </tr>
       </table>
 
-      <div style="border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:10px; line-height:1.25;">
-        <div><span style="font-size:20pt; font-weight:bold;">ส่วนราชการ</span> &nbsp;${esc(data.org || '')}</div>
+      <div style="border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:6px; line-height:1.15;">
+        <div><span style="font-size:20pt; font-weight:bold;">ส่วนราชการ</span> ${esc(data.org || '')}</div>
         <table style="width:100%; border-collapse:collapse;">
           <tr>
-            <td style="width:52%; padding:0;"><b>ที่</b> &nbsp;${esc(data.docNo || '')}</td>
-            <td style="width:48%; padding:0;"><b>วันที่</b> &nbsp;${esc(data.date || '')}</td>
+            <td style="width:52%; padding:0;"><span style="font-size:20pt; font-weight:bold;">ที่</span> ${esc(data.docNo || '')}</td>
+            <td style="width:48%; padding:0;"><span style="font-size:20pt; font-weight:bold;">วันที่</span> ${esc(data.date || '')}</td>
           </tr>
         </table>
-        <div><b>เรื่อง</b> &nbsp;${esc(data.subject || '')}</div>
+        <div><span style="font-size:20pt; font-weight:bold;">เรื่อง</span> ${esc(data.subject || '')}</div>
       </div>
 
-      <div style="margin-bottom:10px;">
-        <b>เรียน</b> &nbsp;${esc(data.to || '')}
+      <div style="margin-bottom:8px;">
+        <span style="font-size:20pt; font-weight:bold;">เรียน</span> ${esc(data.to || '')}
       </div>
 
-      <div style="text-align:justify;">
+      <div style="text-align:left;">
         ${innerBodyHtml}
       </div>
+    </div>
+  `;
+}
+
+// =========================================================================
+// โครงสร้างหัวกระดาษสำหรับแบบฟอร์มที่แอดมินสร้างเอง
+// =========================================================================
+function buildExternalCustomShell(data, innerBodyHtml) {
+  return `
+    <div class="a4-page doc-font">
+      <table style="width:100%; border-collapse:collapse;">
+        <tr>
+          <td style="width:36%; vertical-align:top; padding-top:1.5cm;">ที่ ${esc(data.docNo || '')}</td>
+          <td style="width:28%; vertical-align:top; text-align:center;">
+            <div style="width:3cm; height:3cm; margin:0 auto;" class="garuda-slot">${getGarudaHtml()}</div>
+          </td>
+          <td style="width:36%; vertical-align:top; padding-top:1.5cm; line-height:1.15;">
+            <div>${esc(data.org || '')}</div>
+          </td>
+        </tr>
+      </table>
+      <div style="text-align:center; margin-top:10px; margin-bottom:12px;">${esc(data.date || '')}</div>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:8px;">
+        <tr><td style="width:65px; vertical-align:top;">เรื่อง</td><td>${esc(data.subject || '')}</td></tr>
+        <tr><td style="vertical-align:top; padding-top:3px;">เรียน</td><td style="padding-top:3px;">${esc(data.to || '')}</td></tr>
+      </table>
+      <div style="text-align:left;">${innerBodyHtml}</div>
+    </div>
+  `;
+}
+
+function buildPlainCustomShell(data, innerBodyHtml) {
+  return `
+    <div class="a4-page doc-font">
+      <div style="text-align:center; font-weight:bold; font-size:18pt; margin-bottom:2px;">${esc(data.org || '')}</div>
+      <div style="text-align:center; font-weight:bold; font-size:17pt; margin-bottom:12px;">${esc(data.subject || '')}</div>
+      <div style="text-align:left;">${innerBodyHtml}</div>
     </div>
   `;
 }
@@ -414,7 +434,6 @@ function nl2br(str) {
   return esc(str).replace(/\n/g, '<br/>');
 }
 
-// ดึงตราครุฑ: ลำดับความสำคัญ 1. รูปที่อัปโหลดผ่านเว็บ -> 2. ไฟล์ garuda.png -> 3. เวกเตอร์เริ่มต้น
 function getGarudaHtml() {
   const customImg = localStorage.getItem(STORAGE_KEYS.GARUDA_IMG);
   if (customImg) {
@@ -464,50 +483,79 @@ function parseBatchPeople(raw) {
 
 function loadAllTemplates() {
   const savedCustom = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
-  const hydratedCustom = savedCustom.map(tpl => ({
-    ...tpl,
-    isCustom: true,
-    fields: [
+  const hydratedCustom = savedCustom.map(tpl => {
+    const baseFields = [
       { key: 'org', label: 'ส่วนราชการ / หน่วยงาน', type: 'text', default: 'ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง' },
-      { key: 'docNo', label: 'เลขที่หนังสือ', type: 'text', default: 'ศธ 07058.02/' },
+      { key: 'docNo', label: 'ที่ / เลขที่หนังสือ', type: 'text', default: 'ศธ 07058.02/' },
       { key: 'date', label: 'วันที่', type: 'text', default: getDefaultThaiMonthYear() },
       { key: 'subject', label: 'เรื่อง', type: 'text', default: tpl.defaultSubject || '' },
       { key: 'to', label: 'เรียน', type: 'text', default: 'ผู้อำนวยการศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง' },
-      { key: 'signerName', label: 'ชื่อผู้ลงนาม', type: 'text', default: 'นางสาวสิรินดา โมลาศูน์' },
-      { key: 'signerPos', label: 'ตำแหน่งผู้ลงนาม', type: 'text', default: 'ครูศูนย์การเรียนชุมชน' }
-    ],
-    render: (data, people, mode) => {
-      const list = (mode === 'per_person' && people.length > 0) ? people : [people[0] || { name: '-' }];
-      return list.map(p => {
-        let body = tpl.bodyTemplate
-          .replace(/\{\{name\}\}/g, esc(p.name || ''))
-          .replace(/\{\{id\}\}/g, esc(p.id || ''))
-          .replace(/\{\{degree\}\}/g, esc(p.degree || ''))
-          .replace(/\{\{year\}\}/g, esc(p.year || ''))
-          .replace(/\{\{school\}\}/g, esc(p.school || ''))
-          .replace(/\{\{date\}\}/g, esc(data.date || ''))
-          .replace(/\{\{docNo\}\}/g, esc(data.docNo || ''))
-          .replace(/\{\{subject\}\}/g, esc(data.subject || ''))
-          .replace(/\{\{to\}\}/g, esc(data.to || ''))
-          .replace(/\{\{org\}\}/g, esc(data.org || ''));
+      ...(tpl.customFields || []),
+      { key: 'signerName', label: 'ชื่อผู้ลงนาม', type: 'text', default: tpl.defaultSigner || 'นางสาวสิรินดา โมลาศูน์' },
+      { key: 'signerPos', label: 'ตำแหน่งผู้ลงนาม', type: 'text', default: tpl.defaultSignerPos || 'ครูศูนย์การเรียนชุมชน' }
+    ];
 
-        const formattedBody = body.split(/\n\n+/).map(para => `<p class="doc-indent" style="margin-bottom:8px;">${nl2br(para)}</p>`).join('');
-        const signature = `
-          <table style="width:100%; border-collapse:collapse; margin-top:32px;">
-            <tr>
-              <td style="width:45%;"></td>
-              <td style="width:55%; text-align:center;">
-                <div style="margin-bottom:32px;">(ลงชื่อ)....................................................</div>
-                <div>(${esc(data.signerName)})</div>
-                <div>${esc(data.signerPos)}</div>
-              </td>
-            </tr>
-          </table>
-        `;
-        return buildMemoShell(data, formattedBody + signature);
-      });
-    }
-  }));
+    return {
+      ...tpl,
+      isCustom: true,
+      fields: baseFields,
+      render: (data, people, mode) => {
+        const renderDoc = (personList, singlePerson) => {
+          const tableMarker = '___TABLE_PLACEHOLDER___';
+          let rawBody = tpl.bodyTemplate || '';
+
+          // แทนที่ตัวแปรของข้อมูลบุคคล
+          const p = singlePerson || personList[0] || { name: '', id: '', degree: '', year: '', school: '' };
+          const allNames = personList.map(x => x.name).filter(Boolean).join(', ');
+
+          rawBody = rawBody
+            .replace(/\{\{name\}\}/g, singlePerson ? (p.name || '') : (allNames || ''))
+            .replace(/\{\{id\}\}/g, p.id || '')
+            .replace(/\{\{degree\}\}/g, p.degree || '')
+            .replace(/\{\{year\}\}/g, p.year || '')
+            .replace(/\{\{school\}\}/g, p.school || '')
+            .replace(/\{\{table\}\}/g, tableMarker);
+
+          // แทนที่ตัวแปรจากช่องกรอกทั้งหมด (ทั้งพื้นฐานและที่แอดมินเพิ่มเอง)
+          Object.keys(data).forEach(k => {
+            const regex = new RegExp(`\\{\\{${k}\\}\\}`, 'g');
+            rawBody = rawBody.replace(regex, data[k] || '');
+          });
+
+          const paragraphsHtml = rawBody.split(/\n\n+/).map(para => {
+            const trimmed = para.trim();
+            if (trimmed === tableMarker) {
+              return buildPeopleTableHtml(singlePerson ? [singlePerson] : personList);
+            }
+            const safeHtml = nl2br(trimmed).replace(tableMarker, buildPeopleTableHtml(singlePerson ? [singlePerson] : personList));
+            return `<p class="doc-indent" style="margin-bottom:6px;">${safeHtml}</p>`;
+          }).join('');
+
+          const signatureHtml = `
+            <table style="width:100%; border-collapse:collapse; margin-top:26px;">
+              <tr>
+                <td style="width:45%;"></td>
+                <td style="width:55%; text-align:center;">
+                  <div style="margin-bottom:28px;">(ลงชื่อ)....................................................</div>
+                  <div>(${esc(data.signerName || '')})</div>
+                  <div>${esc(data.signerPos || '')}</div>
+                </td>
+              </tr>
+            </table>
+          `;
+
+          if (tpl.layout === 'external') return buildExternalCustomShell(data, paragraphsHtml + signatureHtml);
+          if (tpl.layout === 'plain') return buildPlainCustomShell(data, paragraphsHtml + signatureHtml);
+          return buildMemoShell(data, paragraphsHtml + signatureHtml);
+        };
+
+        if (mode === 'per_person' && people.length > 0) {
+          return people.map(p => renderDoc(people, p));
+        }
+        return [renderDoc(people, null)];
+      }
+    };
+  });
 
   allTemplates = [...BUILTIN_TEMPLATES, ...hydratedCustom];
 }
@@ -568,7 +616,9 @@ function updatePreview() {
   document.getElementById('mobilePageCount').textContent = pagesHtml.length;
 }
 
-// แปลงรูป/SVG เป็น PNG DataURL เพื่อส่งออกไฟล์ Word (.doc)
+// =========================================================================
+// ส่งออกไฟล์ Word (.doc)
+// =========================================================================
 async function imageUrlToDataUrl(url) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -617,7 +667,6 @@ async function exportToWordDoc() {
     || await imageUrlToDataUrl('garuda.png')
     || await svgToPngDataUrl(DEFAULT_GARUDA_SVG);
 
-  // ครุฑภายใน (บันทึกข้อความ) = 1.5 ซม. (57px) | ครุฑภายนอก = 3 ซม. (113px)
   if (garudaPng) {
     previewClone.querySelectorAll('.garuda-slot').forEach(slot => {
       const isMemo = slot.closest('.memo-page') !== null;
@@ -648,6 +697,7 @@ async function exportToWordDoc() {
         body, div, p, td, th {
           font-family: "TH SarabunPSK", "TH Sarabun New", "Sarabun", sans-serif;
           font-size: 16pt;
+          text-align: left;
         }
         .doc-indent { text-indent: 2.5cm; }
         table.doc-table { width: 100%; border-collapse: collapse; }
@@ -671,6 +721,9 @@ async function exportToWordDoc() {
   URL.revokeObjectURL(url);
 }
 
+// =========================================================================
+// ประวัติในเครื่อง & ตัวสร้างฟอร์มแอดมิน (Admin Form Builder)
+// =========================================================================
 function renderHistoryList() {
   const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
   const el = document.getElementById('savedHistoryList');
@@ -711,20 +764,116 @@ window.deleteHistoryItem = (idx) => {
   renderHistoryList();
 };
 
+// จัดการช่องกรอกพิเศษในหน้าต่างแอดมิน
+let adminDraftFields = [];
+
+function renderAdminDraftFields() {
+  const container = document.getElementById('adminCustomFieldsList');
+  if (adminDraftFields.length === 0) {
+    container.innerHTML = '<div class="text-[11px] text-slate-400 italic">ยังไม่มีช่องกรอกเพิ่มเติม</div>';
+    return;
+  }
+  container.innerHTML = adminDraftFields.map((f, idx) => `
+    <div class="grid grid-cols-12 gap-1.5 items-center bg-white p-2 rounded border">
+      <input type="text" value="${esc(f.label)}" placeholder="ชื่อช่อง (เช่น ระดับชั้น)"
+        onchange="updateAdminDraftField(${idx}, 'label', this.value)"
+        class="col-span-4 p-1.5 border rounded text-xs" />
+      <input type="text" value="${esc(f.key)}" placeholder="ตัวแปร (เช่น level)"
+        onchange="updateAdminDraftField(${idx}, 'key', this.value)"
+        class="col-span-3 p-1.5 border rounded text-xs font-mono" />
+      <select onchange="updateAdminDraftField(${idx}, 'type', this.value)" class="col-span-2 p-1.5 border rounded text-xs bg-white">
+        <option value="text" ${f.type === 'text' ? 'selected' : ''}>ข้อความสั้น</option>
+        <option value="textarea" ${f.type === 'textarea' ? 'selected' : ''}>ข้อความยาว</option>
+      </select>
+      <input type="text" value="${esc(f.default || '')}" placeholder="ค่าเริ่มต้น"
+        onchange="updateAdminDraftField(${idx}, 'default', this.value)"
+        class="col-span-2 p-1.5 border rounded text-xs" />
+      <button type="button" onclick="removeAdminDraftField(${idx})" class="col-span-1 text-red-500 font-bold text-center">&times;</button>
+    </div>
+  `).join('');
+
+  // อัปเดตปุ่มแทรกตัวแปรของช่องที่เพิ่มเอง
+  const bar = document.getElementById('adminTokenBar');
+  bar.querySelectorAll('.custom-token-btn').forEach(b => b.remove());
+  adminDraftFields.forEach(f => {
+    if (!f.key) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'custom-token-btn text-[11px] px-2 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded border border-emerald-300';
+    btn.textContent = `+ ${f.label || f.key} {{${f.key}}}`;
+    btn.addEventListener('click', () => insertTokenToAdminBody(`{{${f.key}}}`));
+    bar.appendChild(btn);
+  });
+}
+
+window.updateAdminDraftField = (idx, prop, val) => {
+  if (prop === 'key') val = val.replace(/[^a-zA-Z0-9_]/g, '');
+  adminDraftFields[idx][prop] = val;
+  renderAdminDraftFields();
+};
+
+window.removeAdminDraftField = (idx) => {
+  adminDraftFields.splice(idx, 1);
+  renderAdminDraftFields();
+};
+
+function insertTokenToAdminBody(token) {
+  const textarea = document.getElementById('adminTplBody');
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  const text = textarea.value;
+  textarea.value = text.substring(0, start) + token + text.substring(end);
+  textarea.focus();
+  textarea.selectionStart = textarea.selectionEnd = start + token.length;
+}
+
+function resetAdminForm() {
+  document.getElementById('adminEditId').value = '';
+  document.getElementById('adminTplName').value = '';
+  document.getElementById('adminTplLayout').value = 'memo';
+  document.getElementById('adminTplSubject').value = '';
+  document.getElementById('adminTplBody').value = '';
+  document.getElementById('adminTplSigner').value = 'นางสาวสิรินดา โมลาศูน์';
+  document.getElementById('adminTplSignerPos').value = 'ครูศูนย์การเรียนชุมชน';
+  adminDraftFields = [];
+  renderAdminDraftFields();
+}
+
 function renderCustomTemplateList() {
   const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
   const el = document.getElementById('customTemplateList');
   if (list.length === 0) {
-    el.innerHTML = '<div class="text-slate-400">ยังไม่มีแบบฟอร์มที่เพิ่มเอง</div>';
+    el.innerHTML = '<div class="text-slate-400">ยังไม่มีแบบฟอร์มที่สร้างเอง</div>';
     return;
   }
   el.innerHTML = list.map((t, i) => `
     <div class="flex items-center justify-between bg-slate-50 p-2 rounded border">
-      <span>${esc(t.name)}</span>
-      <button onclick="deleteCustomTemplate(${i})" class="text-red-600 hover:underline">ลบ</button>
+      <div>
+        <div class="font-medium">${esc(t.name)}</div>
+        <div class="text-[10px] text-slate-500">ประเภท: ${esc(t.layout)} • ช่องเพิ่มเติม: ${(t.customFields || []).length} ช่อง</div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="editCustomTemplate(${i})" class="text-blue-600 hover:underline">แก้ไข</button>
+        <button onclick="deleteCustomTemplate(${i})" class="text-red-600 hover:underline">ลบ</button>
+      </div>
     </div>
   `).join('');
 }
+
+window.editCustomTemplate = (idx) => {
+  const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
+  const t = list[idx];
+  if (!t) return;
+  document.getElementById('adminEditId').value = t.id;
+  document.getElementById('adminTplName').value = t.name;
+  document.getElementById('adminTplLayout').value = t.layout || 'memo';
+  document.getElementById('adminTplSubject').value = t.defaultSubject || '';
+  document.getElementById('adminTplBody').value = t.bodyTemplate || '';
+  document.getElementById('adminTplSigner').value = t.defaultSigner || '';
+  document.getElementById('adminTplSignerPos').value = t.defaultSignerPos || '';
+  adminDraftFields = JSON.parse(JSON.stringify(t.customFields || []));
+  renderAdminDraftFields();
+};
 
 window.deleteCustomTemplate = (idx) => {
   const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
@@ -738,6 +887,9 @@ window.deleteCustomTemplate = (idx) => {
   renderCustomTemplateList();
 };
 
+// =========================================================================
+// Event Listeners
+// =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
   loadAllTemplates();
   renderTemplateDropdown();
@@ -821,34 +973,103 @@ document.addEventListener('DOMContentLoaded', () => {
     tabForm.className = 'flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-600';
   });
 
+  // ระบบแอดมิน
   const adminModal = document.getElementById('adminModal');
   document.getElementById('btnOpenAdmin').addEventListener('click', () => {
     renderCustomTemplateList();
+    renderAdminDraftFields();
     adminModal.classList.remove('hidden');
   });
   document.getElementById('btnCloseAdmin').addEventListener('click', () => adminModal.classList.add('hidden'));
+  document.getElementById('btnResetAdminForm').addEventListener('click', resetAdminForm);
+
+  document.getElementById('btnAdminAddField').addEventListener('click', () => {
+    const idx = adminDraftFields.length + 1;
+    adminDraftFields.push({ label: `ช่องเพิ่มเติม ${idx}`, key: `field${idx}`, type: 'text', default: '' });
+    renderAdminDraftFields();
+  });
+
+  document.querySelectorAll('.token-btn').forEach(btn => {
+    btn.addEventListener('click', () => insertTokenToAdminBody(btn.dataset.token));
+  });
 
   document.getElementById('btnAddCustomTemplate').addEventListener('click', () => {
+    const editId = document.getElementById('adminEditId').value;
     const name = document.getElementById('adminTplName').value.trim();
     const layout = document.getElementById('adminTplLayout').value;
     const defaultSubject = document.getElementById('adminTplSubject').value.trim();
     const bodyTemplate = document.getElementById('adminTplBody').value.trim();
+    const defaultSigner = document.getElementById('adminTplSigner').value.trim();
+    const defaultSignerPos = document.getElementById('adminTplSignerPos').value.trim();
+
     if (!name || !bodyTemplate) {
-      alert('กรุณากรอกชื่อแบบฟอร์มและเนื้อหาข้อความ');
+      alert('กรุณากรอกชื่อแบบฟอร์มและเนื้อหาเอกสาร');
       return;
     }
 
+    const cleanFields = adminDraftFields.filter(f => f.label && f.key);
     const savedCustom = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
-    const newId = 'custom_' + Date.now();
-    savedCustom.push({ id: newId, name, layout, defaultSubject, bodyTemplate });
-    localStorage.setItem(STORAGE_KEYS.CUSTOM_TEMPLATES, JSON.stringify(savedCustom));
+    const targetId = editId || ('custom_' + Date.now());
+    const newTpl = {
+      id: targetId,
+      name,
+      layout,
+      defaultSubject,
+      bodyTemplate,
+      defaultSigner,
+      defaultSignerPos,
+      customFields: cleanFields
+    };
 
+    if (editId) {
+      const idx = savedCustom.findIndex(t => t.id === editId);
+      if (idx !== -1) savedCustom[idx] = newTpl;
+      else savedCustom.push(newTpl);
+    } else {
+      savedCustom.push(newTpl);
+    }
+
+    localStorage.setItem(STORAGE_KEYS.CUSTOM_TEMPLATES, JSON.stringify(savedCustom));
     loadAllTemplates();
-    currentTemplateId = newId;
+    currentTemplateId = targetId;
     renderTemplateDropdown();
     renderDynamicFields();
     updatePreview();
     renderCustomTemplateList();
+    resetAdminForm();
     adminModal.classList.add('hidden');
+  });
+
+  // สำรอง/นำเข้าแบบฟอร์ม (.json)
+  document.getElementById('btnExportTemplates').addEventListener('click', () => {
+    const data = localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]';
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sgr_custom_templates.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('importTemplatesInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const imported = JSON.parse(evt.target.result);
+        if (!Array.isArray(imported)) throw new Error('invalid');
+        const current = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
+        localStorage.setItem(STORAGE_KEYS.CUSTOM_TEMPLATES, JSON.stringify([...current, ...imported]));
+        loadAllTemplates();
+        renderTemplateDropdown();
+        renderCustomTemplateList();
+        alert(`นำเข้าแบบฟอร์มสำเร็จ ${imported.length} รายการ`);
+      } catch {
+        alert('ไฟล์ JSON ไม่ถูกต้อง');
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
   });
 });
