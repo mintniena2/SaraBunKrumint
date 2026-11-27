@@ -4,9 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)</title>
-  <!-- Tailwind CSS สำหรับ UI -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- ฟอนต์ Sarabun มาตรฐานใกล้เคียง TH SarabunPSK -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&family=Sarabun:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
@@ -25,7 +23,7 @@
       line-height: 1.15;
     }
 
-    /* หน้ากระดาษ A4 บนหน้าจอ */
+    /* หน้ากระดาษ A4: ขอบบน 2ซม. ขวา 2ซม. ล่าง 2ซม. ซ้าย 3ซม. */
     .a4-page {
       width: 210mm;
       min-height: 297mm;
@@ -34,14 +32,12 @@
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
       box-sizing: border-box;
       position: relative;
-      /* ระยะขอบมาตรฐานราชการ: บน 2.5ซม. ขวา 2ซม. ล่าง 2ซม. ซ้าย 3ซม. */
-      padding: 20mm 20mm 20mm 30mm;
+      padding: 2cm 2cm 2cm 3cm;
       overflow-wrap: break-word;
     }
 
     .a4-page.memo-page {
-      /* บันทึกข้อความเริ่มครุฑห่างขอบบนประมาณ 1.5-2 ซม. */
-      padding: 18mm 20mm 20mm 30mm;
+      padding: 2cm 2cm 2cm 3cm;
     }
 
     .doc-indent {
@@ -65,10 +61,6 @@
       text-align: center;
     }
 
-    /* ย่อขนาดกระดาษอัตโนมัติบนหน้าจอมือถือ */
-    .preview-scaler {
-      transform-origin: top center;
-    }
     @media (max-width: 850px) {
       .preview-wrapper {
         overflow-x: auto;
@@ -113,6 +105,7 @@
         height: 297mm !important;
         min-height: 297mm !important;
         margin: 0 !important;
+        padding: 2cm 2cm 2cm 3cm !important;
         box-shadow: none !important;
         page-break-after: always;
         break-after: page;
@@ -126,13 +119,12 @@
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
 
-  <!-- แถบเมนูด้านบน -->
   <header class="no-print bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-md z-20">
     <div class="flex items-center gap-3">
       <div class="bg-amber-500 text-slate-900 font-bold px-2.5 py-1 rounded-lg text-sm">สกร.</div>
       <div>
         <h1 class="font-semibold text-base sm:text-lg leading-tight">ระบบสร้างเอกสารราชการ &amp; บันทึกข้อความ</h1>
-        <p class="text-xs text-slate-300">รองรับกรอกหลายคนด้วย (,) • Export PDF / Word (.doc)</p>
+        <p class="text-xs text-slate-300">ขอบกระดาษ 3-2-2-2 ซม. • ครุฑ 3 / 1.5 ซม. • Export PDF / Word</p>
       </div>
     </div>
 
@@ -149,7 +141,6 @@
     </div>
   </header>
 
-  <!-- แถบสลับหน้าจอบนมือถือ -->
   <div class="no-print lg:hidden flex bg-white border-b border-slate-200 text-sm font-medium">
     <button id="tabMobileForm" class="flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-blue-50/50">
       📝 กรอกข้อมูล
@@ -159,19 +150,13 @@
     </button>
   </div>
 
-  <!-- พื้นที่ทำงานหลัก -->
   <main class="flex-1 flex overflow-hidden">
-
-    <!-- ฝั่งซ้าย: ฟอร์มกรอกข้อมูล -->
     <section id="formPanel" class="no-print w-full lg:w-[460px] xl:w-[500px] bg-white border-r border-slate-200 overflow-y-auto p-4 space-y-4">
-
-      <!-- เลือกแบบฟอร์ม -->
       <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
         <label class="block text-xs font-semibold text-slate-600 mb-1.5">1. เลือกรูปแบบเอกสารตามระเบียบ</label>
         <select id="templateSelect" class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium focus:ring-2 focus:ring-blue-500 outline-none"></select>
       </div>
 
-      <!-- ส่วนกรอกรายชื่อหลายคน (Batch Mode) -->
       <div class="bg-amber-50/70 p-3.5 rounded-xl border border-amber-200 space-y-2.5">
         <div class="flex items-center justify-between">
           <label class="text-xs font-semibold text-amber-900">2. รายชื่อบุคคล / นักศึกษา (สร้างทีละหลายคน)</label>
@@ -183,10 +168,10 @@
 
         <textarea id="batchPeopleInput" rows="3"
           class="w-full p-2.5 text-sm bg-white border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-400 outline-none"
-          placeholder="ตัวอย่าง 1: เด็กหญิง ณัฐมน ขันธสิทธิ์, เด็กชาย สมชาย ใจดี&#10;ตัวอย่าง 2 (ใส่ข้อมูลครบ): 9318|เด็กหญิง ณัฐมน ขันธสิทธิ์|ประถมศึกษา|2567|โรงเรียนวันครู2502, 9319|สมชาย ใจดี|ม.ต้น|2568|โรงเรียนคลองสอง"></textarea>
+          placeholder="ตัวอย่าง 1: เด็กหญิง ณัฐมน ขันธสิทธิ์, เด็กชาย สมชาย ใจดี&#10;ตัวอย่าง 2 (ใส่ข้อมูลครบ): 9318|เด็กหญิง ณัฐมน ขันธสิทธิ์|ประถมศึกษา|2567|โรงเรียนวันครู2502"></textarea>
 
         <div class="text-[11px] text-amber-800 leading-relaxed">
-          💡 <b>วิธีใส่หลายคน:</b> ใช้เครื่องหมาย <b>,</b> (คอมม่า) คั่นระหว่างชื่อ เช่น <code>ก.ไก่, ข.ไข่</code> หรือวางข้อมูลจาก Excel ได้เลย หากต้องการระบุรหัส/วุฒิด้วย ให้ใช้ <code>|</code> คั่น เช่น <code>รหัส|ชื่อ|วุฒิ|ปีจบ|โรงเรียน</code>
+          💡 <b>วิธีใส่หลายคน:</b> ใช้เครื่องหมาย <b>,</b> คั่นระหว่างชื่อ หรือวางข้อมูลจาก Excel ได้เลย หากต้องการระบุรหัส/วุฒิด้วย ให้ใช้ <code>|</code> คั่น เช่น <code>รหัส|ชื่อ|วุฒิ|ปีจบ|โรงเรียน</code>
         </div>
 
         <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -202,7 +187,6 @@
         <div id="parsedCountBadge" class="text-xs font-medium text-emerald-700"></div>
       </div>
 
-      <!-- ฟิลด์กรอกรายละเอียดของแบบฟอร์มที่เลือก -->
       <div class="space-y-3">
         <div class="flex items-center justify-between">
           <span class="text-xs font-semibold text-slate-600">3. รายละเอียดในเอกสาร</span>
@@ -211,7 +195,6 @@
         <div id="dynamicFields" class="space-y-3"></div>
       </div>
 
-      <!-- ประวัติที่บันทึกไว้ในเครื่อง + ตั้งค่าครุฑ -->
       <div class="pt-3 border-t border-slate-200 space-y-3">
         <details class="bg-slate-50 rounded-xl p-3 border border-slate-200">
           <summary class="text-xs font-semibold text-slate-700 cursor-pointer">📂 ประวัติเอกสารที่บันทึกไว้ในเครื่อง</summary>
@@ -221,7 +204,7 @@
         <details class="bg-slate-50 rounded-xl p-3 border border-slate-200">
           <summary class="text-xs font-semibold text-slate-700 cursor-pointer">🦅 ตั้งค่าตราครุฑ (อัปโหลดรูปภาพจริงได้)</summary>
           <div class="mt-2 space-y-2 text-xs text-slate-600">
-            <p>ค่าเริ่มต้นใช้ตราครุฑเวกเตอร์ หากต้องการใช้ไฟล์ตราครุฑ PNG ของหน่วยงาน สามารถอัปโหลดได้ที่นี่ (จำไว้ในเครื่อง)</p>
+            <p>ระบบจะดึงไฟล์ <code>garuda.png</code> ในโฟลเดอร์เว็บอัตโนมัติ (ถ้ามี) หรืออัปโหลดรูปจากเครื่องได้ที่นี่</p>
             <div class="flex items-center gap-2">
               <input id="garudaUpload" type="file" accept="image/*" class="text-xs w-full" />
               <button id="btnResetGaruda" class="px-2 py-1 bg-slate-200 rounded hover:bg-slate-300 shrink-0">รีเซ็ต</button>
@@ -229,21 +212,17 @@
           </div>
         </details>
       </div>
-
     </section>
 
-    <!-- ฝั่งขวา: แสดงตัวอย่างกระดาษ A4 -->
     <section id="previewPanel" class="hidden lg:block flex-1 bg-slate-300/70 overflow-y-auto p-4 sm:p-6">
       <div class="no-print flex items-center justify-between max-w-[210mm] mx-auto mb-3 text-xs text-slate-700">
         <span class="font-medium">📄 ตัวอย่างเอกสารขนาดจริง A4 (ทั้งหมด <b id="desktopPageCount">1</b> หน้า)</span>
-        <span class="text-slate-500">ใช้ Chrome/Edge กด "พิมพ์ / บันทึก PDF" เพื่อผลลัพธ์ตรงระเบียบที่สุด</span>
+        <span class="text-slate-500">ขอบซ้าย 3 ซม. • บน/ล่าง/ขวา 2 ซม.</span>
       </div>
       <div id="previewContainer" class="preview-wrapper"></div>
     </section>
-
   </main>
 
-  <!-- Modal: จัดการแบบฟอร์ม (สำหรับแอดมิน) -->
   <div id="adminModal" class="no-print hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
@@ -252,7 +231,7 @@
       </div>
       <div class="p-5 overflow-y-auto space-y-4 text-sm">
         <p class="text-xs text-slate-600 bg-blue-50 p-3 rounded-lg border border-blue-200">
-          แอดมินสามารถเพิ่มแบบฟอร์มใหม่ได้ทันที โดยใช้ตัวแปร <code>{{name}}</code> (ชื่อ), <code>{{id}}</code> (รหัส), <code>{{degree}}</code> (วุฒิ), <code>{{year}}</code> (ปีจบ), <code>{{school}}</code> (สถานศึกษา), <code>{{date}}</code> (วันที่), <code>{{docNo}}</code> (เลขหนังสือ), <code>{{subject}}</code> (เรื่อง), <code>{{to}}</code> (เรียน), <code>{{org}}</code> (ส่วนราชการ)
+          ใช้ตัวแปร <code>{{name}}</code> (ชื่อ), <code>{{id}}</code> (รหัส), <code>{{degree}}</code> (วุฒิ), <code>{{year}}</code> (ปีจบ), <code>{{school}}</code> (สถานศึกษา), <code>{{date}}</code> (วันที่), <code>{{docNo}}</code> (เลขหนังสือ), <code>{{subject}}</code> (เรื่อง), <code>{{to}}</code> (เรียน), <code>{{org}}</code> (ส่วนราชการ)
         </p>
 
         <div class="space-y-2">
@@ -275,9 +254,9 @@
         </div>
 
         <div class="space-y-2">
-          <label class="block text-xs font-semibold text-slate-700">เนื้อหาข้อความ (รองรับขึ้นบรรทัดใหม่)</label>
+          <label class="block text-xs font-semibold text-slate-700">เนื้อหาข้อความ</label>
           <textarea id="adminTplBody" rows="6" class="w-full p-2 border rounded-lg font-mono text-xs"
-            placeholder="ด้วย ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง ขอส่งรายชื่อนักศึกษา {{name}} รหัสประจำตัว {{id}} เพื่อขอตรวจสอบวุฒิการศึกษา..."></textarea>
+            placeholder="ด้วย ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง ขอส่งรายชื่อนักศึกษา {{name}}..."></textarea>
         </div>
 
         <div class="flex justify-end gap-2">
