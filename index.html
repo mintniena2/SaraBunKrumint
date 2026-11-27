@@ -21,6 +21,7 @@
       color: #000000;
       font-size: 16pt;
       line-height: 1.15;
+      text-align: left;
     }
 
     /* หน้ากระดาษ A4: ขอบบน 2ซม. ขวา 2ซม. ล่าง 2ซม. ซ้าย 3ซม. */
@@ -42,6 +43,7 @@
 
     .doc-indent {
       text-indent: 2.5cm;
+      text-align: left;
     }
 
     .doc-table {
@@ -223,50 +225,99 @@
     </section>
   </main>
 
-  <div id="adminModal" class="no-print hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-        <h2 class="font-semibold">⚙️ จัดการแบบฟอร์ม (แอดมิน)</h2>
-        <button id="btnCloseAdmin" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
-      </div>
-      <div class="p-5 overflow-y-auto space-y-4 text-sm">
-        <p class="text-xs text-slate-600 bg-blue-50 p-3 rounded-lg border border-blue-200">
-          ใช้ตัวแปร <code>{{name}}</code> (ชื่อ), <code>{{id}}</code> (รหัส), <code>{{degree}}</code> (วุฒิ), <code>{{year}}</code> (ปีจบ), <code>{{school}}</code> (สถานศึกษา), <code>{{date}}</code> (วันที่), <code>{{docNo}}</code> (เลขหนังสือ), <code>{{subject}}</code> (เรื่อง), <code>{{to}}</code> (เรียน), <code>{{org}}</code> (ส่วนราชการ)
-        </p>
-
-        <div class="space-y-2">
-          <label class="block text-xs font-semibold text-slate-700">ชื่อแบบฟอร์มใหม่</label>
-          <input id="adminTplName" type="text" placeholder="เช่น บันทึกข้อความขออนุมัติ..." class="w-full p-2 border rounded-lg" />
+  <!-- Modal: เครื่องมือสร้างแบบฟอร์มสำหรับแอดมิน -->
+  <div id="adminModal" class="no-print hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h2 class="font-semibold text-base">⚙️ สร้างและจัดการแบบฟอร์ม (แอดมิน)</h2>
+          <p class="text-[11px] text-slate-300">สร้างแบบฟอร์มใหม่ กำหนดช่องกรอกเอง และแทรกตัวแปรอัตโนมัติ</p>
         </div>
+        <button id="btnCloseAdmin" class="text-slate-300 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
 
-        <div class="grid grid-cols-2 gap-3">
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-sm">
+        <input type="hidden" id="adminEditId" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-slate-700">ประเภทหัวกระดาษ</label>
-            <select id="adminTplLayout" class="w-full p-2 border rounded-lg">
-              <option value="memo">บันทึกข้อความ (ครุฑซ้าย 1.5 ซม.)</option>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อแบบฟอร์ม *</label>
+            <input id="adminTplName" type="text" placeholder="เช่น บันทึกข้อความขออนุญาตเดินทาง..." class="w-full p-2 border rounded-lg text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ประเภทหัวกระดาษ</label>
+            <select id="adminTplLayout" class="w-full p-2 border rounded-lg text-sm bg-white">
+              <option value="memo">บันทึกข้อความ (ครุฑซ้าย 1.5 ซม. / หัวข้อ 20pt)</option>
               <option value="external">หนังสือภายนอก (ครุฑกลาง 3 ซม.)</option>
+              <option value="plain">เอกสารอิสระ / บัญชีรายชื่อ (ไม่มีครุฑ)</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">เรื่องเริ่มต้น (หรือหัวข้อกลางหน้ากระดาษ)</label>
+          <input id="adminTplSubject" type="text" placeholder="เช่น ขออนุมัติ..." class="w-full p-2 border rounded-lg text-sm" />
+        </div>
+
+        <!-- ส่วนกำหนดช่องกรอกข้อมูลเอง -->
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-700">ช่องกรอกข้อมูลเพิ่มเติม (สร้างให้ผู้ใช้กรอกเอง)</span>
+            <button id="btnAdminAddField" type="button" class="text-xs bg-slate-800 text-white px-2.5 py-1 rounded-md hover:bg-slate-700">
+              + เพิ่มช่องกรอก
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">ระบบมีช่องพื้นฐาน (ส่วนราชการ, ที่, วันที่, เรื่อง, เรียน, ผู้ลงนาม) ให้อัตโนมัติอยู่แล้ว สามารถเพิ่มช่องเฉพาะทางด้านล่างนี้ได้</p>
+          <div id="adminCustomFieldsList" class="space-y-2"></div>
+        </div>
+
+        <!-- เนื้อหาข้อความ + ปุ่มแทรกตัวแปร -->
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="text-xs font-semibold text-slate-700">เนื้อหาเอกสาร * (เว้น 2 บรรทัดเพื่อขึ้นย่อหน้าใหม่)</label>
+            <span class="text-[11px] text-slate-500">คลิกเพื่อแทรกตัวแปร:</span>
+          </div>
+          <div id="adminTokenBar" class="flex flex-wrap gap-1.5 pb-1">
+            <button type="button" data-token="{{name}}" class="token-btn text-[11px] px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded border border-amber-300">+ ชื่อ {{name}}</button>
+            <button type="button" data-token="{{id}}" class="token-btn text-[11px] px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded border border-amber-300">+ รหัส {{id}}</button>
+            <button type="button" data-token="{{degree}}" class="token-btn text-[11px] px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded border border-amber-300">+ วุฒิ {{degree}}</button>
+            <button type="button" data-token="{{year}}" class="token-btn text-[11px] px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded border border-amber-300">+ ปีจบ {{year}}</button>
+            <button type="button" data-token="{{school}}" class="token-btn text-[11px] px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded border border-amber-300">+ โรงเรียน {{school}}</button>
+            <button type="button" data-token="{{table}}" class="token-btn text-[11px] px-2 py-1 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded border border-blue-300">+ ตารางรายชื่อ {{table}}</button>
+          </div>
+          <textarea id="adminTplBody" rows="6" class="w-full p-2.5 border rounded-lg font-mono text-xs"
+            placeholder="ด้วย ข้าพเจ้า {{signerName}} ขอส่งรายชื่อ {{name}} รหัส {{id}} ...&#10;&#10;{{table}}&#10;&#10;จึงเรียนมาเพื่อโปรดพิจารณา"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-slate-700">เรื่องเริ่มต้น</label>
-            <input id="adminTplSubject" type="text" placeholder="เรื่อง..." class="w-full p-2 border rounded-lg" />
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ลงนามเริ่มต้น</label>
+            <input id="adminTplSigner" type="text" value="นางสาวสิรินดา โมลาศูน์" class="w-full p-2 border rounded-lg text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่งผู้ลงนามเริ่มต้น</label>
+            <input id="adminTplSignerPos" type="text" value="ครูศูนย์การเรียนชุมชน" class="w-full p-2 border rounded-lg text-sm" />
           </div>
         </div>
 
-        <div class="space-y-2">
-          <label class="block text-xs font-semibold text-slate-700">เนื้อหาข้อความ</label>
-          <textarea id="adminTplBody" rows="6" class="w-full p-2 border rounded-lg font-mono text-xs"
-            placeholder="ด้วย ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง ขอส่งรายชื่อนักศึกษา {{name}}..."></textarea>
-        </div>
-
-        <div class="flex justify-end gap-2">
-          <button id="btnAddCustomTemplate" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 font-medium">
-            + เพิ่มแบบฟอร์มนี้
-          </button>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div class="flex gap-2">
+            <button id="btnExportTemplates" type="button" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border rounded-lg text-xs">📤 สำรองฟอร์ม (.json)</button>
+            <label class="cursor-pointer px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border rounded-lg text-xs">
+              📥 นำเข้าฟอร์ม (.json)
+              <input id="importTemplatesInput" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+          <div class="flex gap-2">
+            <button id="btnResetAdminForm" type="button" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded-lg text-xs font-medium">ล้างช่องกรอก</button>
+            <button id="btnAddCustomTemplate" type="button" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 font-medium text-sm">
+              💾 บันทึกแบบฟอร์ม
+            </button>
+          </div>
         </div>
 
         <div class="border-t pt-3">
-          <h3 class="text-xs font-semibold text-slate-700 mb-2">แบบฟอร์มที่เพิ่มเอง</h3>
+          <h3 class="text-xs font-semibold text-slate-700 mb-2">แบบฟอร์มที่แอดมินสร้างไว้</h3>
           <div id="customTemplateList" class="space-y-2 text-xs"></div>
         </div>
       </div>
