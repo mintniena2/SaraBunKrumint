@@ -1,9 +1,10 @@
 // =========================================================================
 // ระบบสร้างเอกสารราชการ (สกร.) - ไฟล์ app.js
-// เก็บข้อมูลใน localStorage ชั่วคราว พร้อมรองรับการขยายต่อสู่ฐานข้อมูลกลางในอนาคต
+// ขอบกระดาษ: ซ้าย 3ซม. | ขวา 2ซม. | บน 2ซม. | ล่าง 2ซม.
+// ครุฑ: ภายนอก 3ซม. | ภายใน (บันทึกข้อความ) 1.5ซม.
+// หัวข้อ: บันทึกข้อความ 28pt | ส่วนราชการ 20pt
 // =========================================================================
 
-// ตราครุฑเวกเตอร์มาตรฐาน (ใช้เป็นค่าเริ่มต้น หากยังไม่ได้อัปโหลดรูปจริง)
 const DEFAULT_GARUDA_SVG = `
 <svg viewBox="0 0 120 130" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;fill:#000000;">
   <path d="M60 4 L64 16 L72 13 L66 23 L78 24 L69 31 C76 34 83 39 87 46 C96 42 108 42 117 47 C110 52 102 54 93 54 C104 59 112 67 116 76 C106 74 96 70 88 64 C93 74 94 84 91 93 C84 87 79 80 76 72 C75 84 72 95 66 105 L69 124 L60 115 L51 124 L54 105 C48 95 45 84 44 72 C41 80 36 87 29 93 C26 84 27 74 32 64 C24 70 14 74 4 76 C8 67 16 59 27 54 C18 54 10 52 3 47 C12 42 24 42 33 46 C37 39 44 34 51 31 L42 24 L54 23 L48 13 L56 16 Z M60 32 C55 32 51 36 51 41 C51 46 55 50 60 50 C65 50 69 46 69 41 C69 36 65 32 60 32 Z"/>
@@ -15,7 +16,6 @@ const STORAGE_KEYS = {
   GARUDA_IMG: 'sgr_custom_garuda_v1'
 };
 
-// ค่าเริ่มต้นวันที่แบบไทย (อิงปี พ.ศ. ปัจจุบัน)
 function getDefaultThaiMonthYear() {
   const months = [
     'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
@@ -25,9 +25,7 @@ function getDefaultThaiMonthYear() {
   return `${months[d.getMonth()]} ${d.getFullYear() + 543}`;
 }
 
-// =========================================================================
-// คลังแบบฟอร์มมาตรฐาน (ตรงตามภาพตัวอย่างทั้ง 3 ภาพ + บันทึกตรวจสอบรายบุคคล)
-// =========================================================================
+// คลังแบบฟอร์มมาตรฐาน
 const BUILTIN_TEMPLATES = [
   {
     id: 'memo_individual_verify',
@@ -93,15 +91,18 @@ const BUILTIN_TEMPLATES = [
             จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต
           </p>
 
-          <div style="margin-top:26px; display:flex; justify-content:flex-end;">
-            <div style="width:55%; text-align:center;">
-              <div style="margin-bottom:24px;">(ลงชื่อ)....................................................</div>
-              <div>(${esc(data.teacherName)})</div>
-              <div>${esc(data.teacherPos)}</div>
-            </div>
-          </div>
+          <table style="width:100%; border-collapse:collapse; margin-top:24px;">
+            <tr>
+              <td style="width:45%;"></td>
+              <td style="width:55%; text-align:center;">
+                <div style="margin-bottom:24px;">(ลงชื่อ)....................................................</div>
+                <div>(${esc(data.teacherName)})</div>
+                <div>${esc(data.teacherPos)}</div>
+              </td>
+            </tr>
+          </table>
 
-          <div style="margin-top:34px; border-top:1px dashed #999; padding-top:12px;">
+          <div style="margin-top:30px; border-top:1px dashed #999; padding-top:12px;">
             <div><b>ความเห็นผู้บังคับบัญชา / ผลการตรวจสอบ</b></div>
             <div style="margin-top:8px;">[ &nbsp; ] อนุญาต / วุฒิการศึกษาถูกต้อง &nbsp;&nbsp;&nbsp;&nbsp; [ &nbsp; ] ไม่อนุญาต / ข้อมูลไม่ตรงต้นฉบับ</div>
             <div style="margin-top:24px; text-align:right; padding-right:2cm;">
@@ -140,25 +141,27 @@ const BUILTIN_TEMPLATES = [
       const renderSet = (personList, targetSchool) => {
         const toText = targetSchool ? `ผู้อำนวยการ${targetSchool}` : data.to;
 
-        // หน้าที่ 1: หนังสือราชการภายนอก (ภาพที่ 2)
+        // หน้าที่ 1: หนังสือราชการภายนอก (ครุฑสูง 3 ซม.)
         const letterPage = `
           <div class="a4-page doc-font">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; position:relative;">
-              <div style="width:36%; padding-top:48px;">
-                ที่ ${esc(data.docNo)}
-              </div>
-              <div style="width:28%; text-align:center;">
-                <div style="width:3cm; height:3.1cm; margin:0 auto;" class="garuda-slot">
-                  ${getGarudaHtml()}
-                </div>
-              </div>
-              <div style="width:36%; padding-top:48px; line-height:1.15;">
-                <div>${esc(data.orgName)}</div>
-                <div>${nl2br(data.orgAddress)}</div>
-              </div>
-            </div>
+            <table style="width:100%; border-collapse:collapse;">
+              <tr>
+                <td style="width:36%; vertical-align:top; padding-top:1.5cm;">
+                  ที่ ${esc(data.docNo)}
+                </td>
+                <td style="width:28%; vertical-align:top; text-align:center;">
+                  <div style="width:3cm; height:3cm; margin:0 auto;" class="garuda-slot">
+                    ${getGarudaHtml()}
+                  </div>
+                </td>
+                <td style="width:36%; vertical-align:top; padding-top:1.5cm; line-height:1.15;">
+                  <div>${esc(data.orgName)}</div>
+                  <div>${nl2br(data.orgAddress)}</div>
+                </td>
+              </tr>
+            </table>
 
-            <div style="text-align:center; margin-top:14px; margin-bottom:14px;">
+            <div style="text-align:center; margin-top:12px; margin-bottom:14px;">
               ${esc(data.date)}
             </div>
 
@@ -198,13 +201,18 @@ const BUILTIN_TEMPLATES = [
               จึงเรียนมาเพื่อโปรดพิจารณาให้ความอนุเคราะห์ และขอขอบพระคุณเป็นอย่างสูงมา ณ โอกาสนี้
             </p>
 
-            <div style="margin-left:45%; text-align:center; margin-top:20px;">
-              <div style="margin-bottom:38px;">ขอแสดงความนับถือ</div>
-              <div>(${esc(data.directorName)})</div>
-              <div>${esc(data.directorPos)}</div>
-            </div>
+            <table style="width:100%; border-collapse:collapse; margin-top:20px;">
+              <tr>
+                <td style="width:42%;"></td>
+                <td style="width:58%; text-align:center;">
+                  <div style="margin-bottom:38px;">ขอแสดงความนับถือ</div>
+                  <div>(${esc(data.directorName)})</div>
+                  <div>${esc(data.directorPos)}</div>
+                </td>
+              </tr>
+            </table>
 
-            <div style="position:absolute; bottom:20mm; left:30mm; font-size:15pt; line-height:1.15;">
+            <div style="position:absolute; bottom:2cm; left:3cm; font-size:15pt; line-height:1.15;">
               <div>${esc(data.footerUnit)}</div>
               <div>โทร. ${esc(data.phone)}</div>
               <div>ไปรษณีย์อิเล็กทรอนิกส์ : ${esc(data.email)}</div>
@@ -212,7 +220,7 @@ const BUILTIN_TEMPLATES = [
           </div>
         `;
 
-        // หน้าที่ 2: บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบฯ (ภาพที่ 1)
+        // หน้าที่ 2: บัญชีรายชื่อนักศึกษา
         const listRows = (personList.length > 0 ? personList : [{ id: '', name: '', degree: '', year: '', school: '' }]).map((p, i) => `
           <tr>
             <td style="text-align:center;">${i + 1}</td>
@@ -316,10 +324,15 @@ const BUILTIN_TEMPLATES = [
         <div style="margin-left:2.5cm;">1. ทราบ</div>
         <div style="margin-left:2.5cm; margin-bottom:18px;">2. อนุญาตแผนการจัดการเรียนรู้รายสัปดาห์ ภาคเรียนที่ 2 ปีการศึกษา 2569</div>
 
-        <div style="margin-left:45%; text-align:center; margin-top:20px; margin-bottom:24px;">
-          <div>(${esc(tName)})</div>
-          <div>${esc(data.teacherPos)}</div>
-        </div>
+        <table style="width:100%; border-collapse:collapse; margin-top:20px; margin-bottom:24px;">
+          <tr>
+            <td style="width:45%;"></td>
+            <td style="width:55%; text-align:center;">
+              <div>(${esc(tName)})</div>
+              <div>${esc(data.teacherPos)}</div>
+            </td>
+          </tr>
+        </table>
 
         <div style="line-height:1.25; margin-top:12px;">
           <div style="margin-bottom:16px;">
@@ -343,25 +356,31 @@ const BUILTIN_TEMPLATES = [
   }
 ];
 
-// โครงร่างมาตรฐาน "บันทึกข้อความ" ตามระเบียบงานสารบรรณ
+// โครงร่าง "บันทึกข้อความ": ครุฑ 1.5 ซม. | บันทึกข้อความ 28pt | ส่วนราชการ 20pt
 function buildMemoShell(data, innerBodyHtml) {
   return `
     <div class="a4-page memo-page doc-font">
-      <div style="display:flex; align-items:flex-end; margin-bottom:10px;">
-        <div style="width:1.5cm; height:1.6cm; margin-right:18px;" class="garuda-slot">
-          ${getGarudaHtml()}
-        </div>
-        <div style="flex:1; text-align:center; font-size:29pt; font-weight:bold; line-height:1; padding-right:1.5cm;">
-          บันทึกข้อความ
-        </div>
-      </div>
+      <table style="width:100%; border-collapse:collapse; margin-bottom:8px;">
+        <tr>
+          <td style="width:1.6cm; vertical-align:bottom; padding:0;">
+            <div style="width:1.5cm; height:1.5cm;" class="garuda-slot">
+              ${getGarudaHtml()}
+            </div>
+          </td>
+          <td style="text-align:center; vertical-align:bottom; font-size:28pt; font-weight:bold; line-height:1; padding-right:1.6cm;">
+            บันทึกข้อความ
+          </td>
+        </tr>
+      </table>
 
       <div style="border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:10px; line-height:1.25;">
-        <div><b>ส่วนราชการ</b> &nbsp;${esc(data.org || '')}</div>
-        <div style="display:flex; justify-content:space-between;">
-          <span style="width:52%;"><b>ที่</b> &nbsp;${esc(data.docNo || '')}</span>
-          <span style="width:48%;"><b>วันที่</b> &nbsp;${esc(data.date || '')}</span>
-        </div>
+        <div><span style="font-size:20pt; font-weight:bold;">ส่วนราชการ</span> &nbsp;${esc(data.org || '')}</div>
+        <table style="width:100%; border-collapse:collapse;">
+          <tr>
+            <td style="width:52%; padding:0;"><b>ที่</b> &nbsp;${esc(data.docNo || '')}</td>
+            <td style="width:48%; padding:0;"><b>วันที่</b> &nbsp;${esc(data.date || '')}</td>
+          </tr>
+        </table>
         <div><b>เรื่อง</b> &nbsp;${esc(data.subject || '')}</div>
       </div>
 
@@ -377,7 +396,7 @@ function buildMemoShell(data, innerBodyHtml) {
 }
 
 // =========================================================================
-// ตัวจัดการ State และ Helper Functions
+// State และ Helper Functions
 // =========================================================================
 let allTemplates = [];
 let currentTemplateId = BUILTIN_TEMPLATES[0].id;
@@ -395,15 +414,20 @@ function nl2br(str) {
   return esc(str).replace(/\n/g, '<br/>');
 }
 
+// ดึงตราครุฑ: ลำดับความสำคัญ 1. รูปที่อัปโหลดผ่านเว็บ -> 2. ไฟล์ garuda.png -> 3. เวกเตอร์เริ่มต้น
 function getGarudaHtml() {
   const customImg = localStorage.getItem(STORAGE_KEYS.GARUDA_IMG);
   if (customImg) {
     return `<img src="${customImg}" alt="ตราครุฑ" style="width:100%;height:100%;object-fit:contain;" />`;
   }
-  return DEFAULT_GARUDA_SVG;
+  return `
+    <img src="garuda.png" alt="ตราครุฑ"
+         style="width:100%;height:100%;object-fit:contain;"
+         onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';" />
+    <div style="display:none; width:100%; height:100%;">${DEFAULT_GARUDA_SVG}</div>
+  `;
 }
 
-// แปลงข้อความรายชื่อหลายคน (รองรับ "," และ Tab จาก Excel และ "|")
 function parseBatchPeople(raw) {
   const text = (raw || '').trim();
   if (!text) return [];
@@ -412,7 +436,6 @@ function parseBatchPeople(raw) {
   let items = [];
 
   if (hasTabs) {
-    // วางข้อมูลจาก Excel (แถวละ 1 คน, คอลัมน์คั่นด้วย Tab)
     items = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     return items.map(line => {
       const cols = line.split('\t').map(c => c.trim());
@@ -423,7 +446,6 @@ function parseBatchPeople(raw) {
     });
   }
 
-  // ใช้เครื่องหมาย "," หรือขึ้นบรรทัดใหม่ เพื่อแยกรายคน
   items = text.split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
   return items.map(item => {
     if (item.includes('|')) {
@@ -440,7 +462,6 @@ function parseBatchPeople(raw) {
   });
 }
 
-// โหลดแบบฟอร์มทั้งหมด (มาตรฐาน + ที่แอดมินเพิ่มเอง)
 function loadAllTemplates() {
   const savedCustom = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
   const hydratedCustom = savedCustom.map(tpl => ({
@@ -472,11 +493,16 @@ function loadAllTemplates() {
 
         const formattedBody = body.split(/\n\n+/).map(para => `<p class="doc-indent" style="margin-bottom:8px;">${nl2br(para)}</p>`).join('');
         const signature = `
-          <div style="margin-left:45%; text-align:center; margin-top:32px;">
-            <div style="margin-bottom:32px;">(ลงชื่อ)....................................................</div>
-            <div>(${esc(data.signerName)})</div>
-            <div>${esc(data.signerPos)}</div>
-          </div>
+          <table style="width:100%; border-collapse:collapse; margin-top:32px;">
+            <tr>
+              <td style="width:45%;"></td>
+              <td style="width:55%; text-align:center;">
+                <div style="margin-bottom:32px;">(ลงชื่อ)....................................................</div>
+                <div>(${esc(data.signerName)})</div>
+                <div>${esc(data.signerPos)}</div>
+              </td>
+            </tr>
+          </table>
         `;
         return buildMemoShell(data, formattedBody + signature);
       });
@@ -486,9 +512,6 @@ function loadAllTemplates() {
   allTemplates = [...BUILTIN_TEMPLATES, ...hydratedCustom];
 }
 
-// =========================================================================
-// การแสดงผล UI และ Preview
-// =========================================================================
 function renderTemplateDropdown() {
   const select = document.getElementById('templateSelect');
   select.innerHTML = allTemplates.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
@@ -545,9 +568,27 @@ function updatePreview() {
   document.getElementById('mobilePageCount').textContent = pagesHtml.length;
 }
 
-// =========================================================================
-// ส่งออกเป็นไฟล์ Word (.doc) พร้อมแปลงตราครุฑเป็น PNG ให้ Word เปิดได้สวยงาม
-// =========================================================================
+// แปลงรูป/SVG เป็น PNG DataURL เพื่อส่งออกไฟล์ Word (.doc)
+async function imageUrlToDataUrl(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || 240;
+        canvas.height = img.naturalHeight || 260;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = url;
+  });
+}
+
 async function svgToPngDataUrl(svgHtml) {
   return new Promise((resolve) => {
     try {
@@ -558,8 +599,7 @@ async function svgToPngDataUrl(svgHtml) {
         const canvas = document.createElement('canvas');
         canvas.width = 240;
         canvas.height = 260;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL('image/png'));
       };
       img.onerror = () => resolve('');
@@ -573,15 +613,17 @@ async function svgToPngDataUrl(svgHtml) {
 async function exportToWordDoc() {
   const previewClone = document.getElementById('previewContainer').cloneNode(true);
   const customGaruda = localStorage.getItem(STORAGE_KEYS.GARUDA_IMG);
-  const garudaPng = customGaruda || await svgToPngDataUrl(DEFAULT_GARUDA_SVG);
+  const garudaPng = customGaruda
+    || await imageUrlToDataUrl('garuda.png')
+    || await svgToPngDataUrl(DEFAULT_GARUDA_SVG);
 
-  // แทนที่ตราครุฑ SVG ด้วยรูปภาพ PNG เพื่อให้ Microsoft Word แสดงผลได้
+  // ครุฑภายใน (บันทึกข้อความ) = 1.5 ซม. (57px) | ครุฑภายนอก = 3 ซม. (113px)
   if (garudaPng) {
     previewClone.querySelectorAll('.garuda-slot').forEach(slot => {
       const isMemo = slot.closest('.memo-page') !== null;
-      const w = isMemo ? '56' : '110';
-      const h = isMemo ? '60' : '115';
-      slot.innerHTML = `<img src="${garudaPng}" width="${w}" height="${h}" />`;
+      const sizePx = isMemo ? '57' : '113';
+      const sizeCm = isMemo ? '1.5cm' : '3cm';
+      slot.innerHTML = `<img src="${garudaPng}" width="${sizePx}" height="${sizePx}" style="height:${sizeCm}; width:auto;" />`;
     });
   }
 
@@ -629,9 +671,6 @@ async function exportToWordDoc() {
   URL.revokeObjectURL(url);
 }
 
-// =========================================================================
-// ระบบประวัติในเครื่อง & หน้าต่างแอดมินเพิ่มแบบฟอร์ม
-// =========================================================================
 function renderHistoryList() {
   const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
   const el = document.getElementById('savedHistoryList');
@@ -699,16 +738,12 @@ window.deleteCustomTemplate = (idx) => {
   renderCustomTemplateList();
 };
 
-// =========================================================================
-// Event Listeners เริ่มต้นทำงานเมื่อโหลดหน้าเว็บ
-// =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
   loadAllTemplates();
   renderTemplateDropdown();
   renderDynamicFields();
   renderHistoryList();
 
-  // ใส่ตัวอย่างรายชื่อเริ่มต้นให้เห็นภาพการทำงานของเครื่องหมาย "," ทันที
   document.getElementById('batchPeopleInput').value = '9318|เด็กหญิง ณัฐมน ขันธสิทธิ์|ประถมศึกษา|2567|โรงเรียนวันครู2502';
   updatePreview();
 
@@ -721,7 +756,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('batchPeopleInput').addEventListener('input', updatePreview);
   document.querySelectorAll('input[name="batchMode"]').forEach(r => r.addEventListener('change', updatePreview));
 
-  // นำเข้าไฟล์ CSV / TXT
   document.getElementById('csvFileInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -735,11 +769,9 @@ document.addEventListener('DOMContentLoaded', () => {
     reader.readAsText(file, 'UTF-8');
   });
 
-  // พิมพ์ / PDF และ Word
   document.getElementById('btnPrintPdf').addEventListener('click', () => window.print());
   document.getElementById('btnExportDoc').addEventListener('click', exportToWordDoc);
 
-  // บันทึกประวัติ
   document.getElementById('btnSaveHistory').addEventListener('click', () => {
     const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
     list.unshift({
@@ -754,7 +786,6 @@ document.addEventListener('DOMContentLoaded', () => {
     alert('บันทึกข้อมูลลงในเบราว์เซอร์เรียบร้อยแล้ว');
   });
 
-  // อัปโหลดตราครุฑจริง
   document.getElementById('garudaUpload').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -771,7 +802,6 @@ document.addEventListener('DOMContentLoaded', () => {
     updatePreview();
   });
 
-  // สลับแท็บบนมือถือ
   const formPanel = document.getElementById('formPanel');
   const previewPanel = document.getElementById('previewPanel');
   const tabForm = document.getElementById('tabMobileForm');
@@ -791,7 +821,6 @@ document.addEventListener('DOMContentLoaded', () => {
     tabForm.className = 'flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-600';
   });
 
-  // หน้าต่างแอดมิน
   const adminModal = document.getElementById('adminModal');
   document.getElementById('btnOpenAdmin').addEventListener('click', () => {
     renderCustomTemplateList();
