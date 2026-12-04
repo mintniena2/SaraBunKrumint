@@ -9,9 +9,29 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
   <style>
+    @font-face {
+      font-family: 'THSarabunNewWeb';
+      src: local('TH Sarabun New'), local('THSarabunNew'),
+           url('https://cdn.jsdelivr.net/npm/font-th-sarabun-new@1.0.0/fonts/THSarabunNew-webfont.woff') format('woff'),
+           url('https://cdn.jsdelivr.net/npm/font-th-sarabun-new@1.0.0/fonts/THSarabunNew-webfont.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'THSarabunNewWeb';
+      src: local('TH Sarabun New Bold'), local('THSarabunNew-Bold'),
+           url('https://cdn.jsdelivr.net/npm/font-th-sarabun-new@1.0.0/fonts/THSarabunNew_bold-webfont.woff') format('woff'),
+           url('https://cdn.jsdelivr.net/npm/font-th-sarabun-new@1.0.0/fonts/THSarabunNew_bold-webfont.ttf') format('truetype');
+      font-weight: bold;
+      font-style: normal;
+      font-display: swap;
+    }
+
     :root {
       --font-ui: 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
-      --font-doc: 'Sarabun', 'TH Sarabun New', 'TH SarabunPSK', sans-serif;
+      --font-doc: 'TH Sarabun New', 'THSarabunNewWeb', 'TH SarabunPSK', 'Sarabun', sans-serif;
     }
 
     body {
@@ -28,7 +48,7 @@
       color: #111111;
       font-family: var(--font-doc);
       font-size: 16pt;
-      line-height: 1.38;
+      line-height: 1.28;
       box-sizing: border-box;
       margin: 0 auto 20px auto;
       box-shadow: 0 4px 18px rgba(15, 23, 42, 0.1);
@@ -65,18 +85,18 @@
       display: grid;
       grid-template-columns: 37.5% 18.75% 43.75%;
       align-items: end;
-      margin-bottom: 10pt;
+      margin-bottom: 8pt;
     }
 
     .ext-date-row {
-      padding-left: 50%;
-      margin: 10pt 0;
+      padding-left: 47%;
+      margin: 8pt 0;
     }
 
     .ext-sign-grid {
       display: grid;
       grid-template-columns: 22% 78%;
-      margin-top: 22pt;
+      margin-top: 16pt;
     }
 
     .square-checkbox {
@@ -145,7 +165,7 @@
       }
 
       .a4-page-external {
-        min-height: 258mm !important;
+        min-height: 246mm !important;
       }
 
       .a4-page-attachment {
@@ -161,13 +181,12 @@
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
-  <!-- Top Bar -->
   <header class="no-print bg-slate-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow">
     <div class="flex items-center gap-3">
       <span class="bg-amber-500 text-slate-950 font-bold text-xs px-2.5 py-1 rounded">สกร.</span>
       <div>
         <h1 class="text-sm sm:text-base font-semibold leading-tight">ระบบสร้างเอกสารราชการอัจฉริยะ</h1>
-        <p class="text-[11px] text-slate-300">สารบรรณ 16pt · ขอบมาตรฐาน 3-2-2-1.5 ซม. · นำเข้าฟอร์ม JSON เพิ่มได้</p>
+        <p class="text-[11px] text-slate-300">TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-1.5 ซม. · นำเข้าฟอร์ม JSON เพิ่มได้</p>
       </div>
     </div>
 
@@ -184,17 +203,13 @@
     </div>
   </header>
 
-  <!-- Main Workspace -->
   <div id="appShell" class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-    <!-- Left Editor Panel -->
     <aside class="no-print w-full lg:w-[440px] xl:w-[480px] shrink-0 bg-white border-r border-slate-200 overflow-y-auto p-4 space-y-4">
-      <!-- 1. Template Selector -->
       <section class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2">
         <label for="templateSelect" class="block text-xs font-semibold text-slate-700">1. เลือกรูปแบบเอกสาร</label>
         <select id="templateSelect" class="w-full text-sm font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></select>
       </section>
 
-      <!-- 2. People List -->
       <section class="border border-blue-200 rounded-xl p-3 bg-blue-50/40 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <label for="peopleInput" class="text-xs font-semibold text-blue-950">2. รายชื่อนักศึกษา / บุคคล</label>
@@ -224,11 +239,9 @@
         <div id="peopleSummary" class="text-[11px] font-medium text-emerald-700"></div>
       </section>
 
-      <!-- 3. Document Content & Fields -->
       <section class="border border-slate-200 rounded-xl p-3 space-y-3">
         <div class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร</div>
 
-        <!-- Auto Body Sync + Manual Editable Textarea -->
         <div class="border border-blue-200 rounded-lg bg-blue-50/50 p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-950 cursor-pointer">
@@ -245,12 +258,10 @@
           <textarea id="customBodyTextarea" rows="8" class="w-full text-xs leading-relaxed bg-white border border-blue-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></textarea>
         </div>
 
-        <!-- Dynamic Template Fields -->
         <div id="dynamicFieldsContainer" class="space-y-2.5"></div>
       </section>
     </aside>
 
-    <!-- Right A4 Preview Panel -->
     <main id="previewContainer" class="flex-1 bg-slate-200/80 overflow-auto p-4 lg:p-6">
       <div class="no-print flex items-center justify-between max-w-[210mm] mx-auto mb-3 text-xs text-slate-600">
         <span id="previewMetaLabel">ตัวอย่างกระดาษ A4 มาตรฐานสารบรรณ</span>
@@ -266,7 +277,6 @@
     </main>
   </div>
 
-  <!-- Manage / Import JSON Modal -->
   <div id="manageModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
@@ -278,7 +288,6 @@
       </div>
 
       <div class="p-5 overflow-y-auto space-y-5 text-xs">
-        <!-- Import / Export JSON Bar -->
         <div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
           <label class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg cursor-pointer">
             นำเข้าไฟล์ฟอร์ม (.json)
@@ -292,13 +301,11 @@
           </button>
         </div>
 
-        <!-- Existing Forms List -->
         <div class="space-y-2">
           <h3 class="font-semibold text-slate-800">แบบฟอร์มที่มีในระบบ</h3>
           <div id="manageTemplatesList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden"></div>
         </div>
 
-        <!-- Quick Create Form -->
         <div class="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50">
           <h3 class="font-semibold text-slate-800">สร้างแบบฟอร์มใหม่เพิ่มเอง</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
