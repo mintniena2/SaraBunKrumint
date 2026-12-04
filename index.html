@@ -56,7 +56,7 @@
     }
 
     .a4-page-external {
-      padding: 15mm 20mm 20mm 30mm;
+      padding: 25mm 20mm 20mm 30mm;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -76,6 +76,13 @@
       white-space: pre-wrap;
     }
 
+    .doc-indent-singleline {
+      text-indent: 25mm;
+      text-align: left;
+      white-space: nowrap;
+      letter-spacing: -0.35px;
+    }
+
     .doc-body-text {
       text-align: left;
       white-space: pre-wrap;
@@ -84,13 +91,13 @@
     .ext-header-grid {
       display: grid;
       grid-template-columns: 37.5% 18.75% 43.75%;
-      align-items: end;
-      margin-bottom: 8pt;
+      align-items: start;
+      margin-bottom: 6pt;
     }
 
     .ext-date-row {
-      padding-left: 47%;
-      margin: 8pt 0;
+      padding-left: 42%;
+      margin: 6pt 0;
     }
 
     .ext-sign-grid {
@@ -111,7 +118,7 @@
     @media print {
       @page {
         size: A4 portrait;
-        margin: 15mm 20mm 20mm 30mm;
+        margin: 25mm 20mm 20mm 30mm;
       }
 
       @page attachment {
@@ -165,7 +172,7 @@
       }
 
       .a4-page-external {
-        min-height: 246mm !important;
+        min-height: 238mm !important;
       }
 
       .a4-page-attachment {
@@ -186,7 +193,7 @@
       <span class="bg-amber-500 text-slate-950 font-bold text-xs px-2.5 py-1 rounded">สกร.</span>
       <div>
         <h1 class="text-sm sm:text-base font-semibold leading-tight">ระบบสร้างเอกสารราชการอัจฉริยะ</h1>
-        <p class="text-[11px] text-slate-300">TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-1.5 ซม. · นำเข้าฟอร์ม JSON เพิ่มได้</p>
+        <p class="text-[11px] text-slate-300">TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-2.5 ซม. · นำเข้าฟอร์ม JSON เพิ่มได้</p>
       </div>
     </div>
 
