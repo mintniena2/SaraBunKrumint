@@ -591,7 +591,7 @@ async function exportToWordDoc() {
         @page WordSection1 { size: 21cm 29.7cm; margin: 1.5cm 2cm 2cm 3cm; }
         div.WordSection1 { page: WordSection1; }
         body, div, p, td, th { font-family: "TH Sarabun New", "TH SarabunPSK", "Sarabun", sans-serif; font-size: 16pt; line-height: 1.38; text-align: left; }
-        .doc-indent { text-indent: 2.5cm; text-align: justify; }
+        .doc-indent { text-indent: 2.5cm; text-align: left; }
         table.doc-table { width: 100%; border-collapse: collapse; font-size: 16pt; }
         table.doc-table th, table.doc-table td { border: 1pt solid #000000; padding: 4pt 6pt; }
       </style>
