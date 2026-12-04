@@ -1,6 +1,6 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.) - Standalone GitHub Pages Build
-// เริ่มต้นด้วยแบบฟอร์มหนังสือขอตรวจสอบวุฒิการศึกษา + บัญชีรายชื่อ (2 หน้า)
+// ขอบบน 2.5 ซม. · ศูนย์ส่งเสริมอยู่ระดับตีนครุฑ · วันที่ใต้ตีนครุฑ
 // ==========================================
 
 const STORAGE_KEY = 'sarabun_krumint_templates_v2';
@@ -50,9 +50,6 @@ let includeCopyStamp = false;
 let autoBodySync = true;
 let customBodyText = '';
 
-// ==========================================
-// Storage & Universal JSON Importer
-// ==========================================
 function loadTemplates() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -156,9 +153,6 @@ function normalizeImportedJson(parsed) {
   return list.map(convertLegacyTemplate).filter(Boolean);
 }
 
-// ==========================================
-// Helpers & Parsers
-// ==========================================
 function getActiveTemplate() {
   return templates.find((t) => t.id === activeTemplateId) || templates[0];
 }
@@ -247,9 +241,6 @@ function getEffectiveParagraphs(tpl, vals, person) {
     .filter((p) => p.trim().length > 0);
 }
 
-// ==========================================
-// Preview Rendering (Browser + PDF)
-// ==========================================
 function renderGarudaHtml(sizeCm) {
   return `<img src="${GARUDA_SRC}" alt="ตราครุฑ" style="height:${sizeCm}cm; width:auto; display:block; margin:0 auto; object-fit:contain;" onerror="this.style.display='none'" />`;
 }
@@ -274,9 +265,9 @@ function renderExternalPageHtml(tpl, vals, person) {
     <div>
       ${includeCopyStamp ? '<div style="text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin-bottom:4pt;">สำเนา</div>' : ''}
       <div class="ext-header-grid">
-        <div style="padding-bottom:3pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
+        <div style="align-self:end; padding-bottom:2pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
         <div style="display:flex; justify-content:center;">${renderGarudaHtml(3)}</div>
-        <div style="padding-bottom:3pt; padding-left:4pt; line-height:1.25;">
+        <div style="padding-top:2.25cm; padding-left:4pt; line-height:1.24;">
           <div>${escapeHtml(agencyName)}</div>
           <div>${escapeHtml(agencyAddress)}</div>
         </div>
@@ -301,20 +292,23 @@ function renderExternalPageHtml(tpl, vals, person) {
       </div>` : ''}
 
       <div style="margin-top:6pt;">
-        ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 6pt 0;">${escapeHtml(p)}</p>`).join('')}
+        ${paragraphs.map((p) => {
+          const isClosing = p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
+          return `<p class="${isClosing ? 'doc-indent-singleline' : 'doc-indent'}" style="margin:0 0 6pt 0;">${escapeHtml(p)}</p>`;
+        }).join('')}
       </div>
 
       <div class="ext-sign-grid">
         <div></div>
         <div style="text-align:center; line-height:1.3;">
-          <div style="margin-bottom:24pt;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</div>
+          <div style="margin-bottom:38pt;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</div>
           <div>(${escapeHtml(signerName || '.............................................')})</div>
           <div>${escapeHtml(signerPosition)}</div>
         </div>
       </div>
     </div>
 
-    <div style="margin-top:22pt; font-size:16pt; line-height:1.3;">
+    <div style="margin-top:20pt; font-size:16pt; line-height:1.28;">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
       ${footerEmail ? `<div>ไปรษณีย์อิเล็กทรอนิกส์ : ${escapeHtml(footerEmail)}</div>` : ''}
@@ -462,9 +456,6 @@ function renderPreview() {
     `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
 }
 
-// ==========================================
-// Word (.doc) Export Helpers
-// ==========================================
 async function loadGarudaDataUrl() {
   return new Promise((resolve) => {
     const img = new Image();
@@ -502,41 +493,44 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
   const paragraphs = getEffectiveParagraphs(tpl, vals, person);
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.3; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.28; color:#111;">
     ${includeCopyStamp ? '<div style="text-align:center; color:#cc0000; font-size:24pt; font-weight:bold; margin-bottom:2pt;">สำเนา</div>' : ''}
     <table style="width:100%; table-layout:fixed; border-collapse:collapse;">
       <tr>
-        <td style="width:37.5%; vertical-align:bottom; padding-bottom:4pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</td>
+        <td style="width:37.5%; vertical-align:bottom; padding-bottom:2pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</td>
         <td style="width:18.75%; text-align:center; vertical-align:top;">
           ${garudaPng ? `<img src="${garudaPng}" width="108" height="100" />` : ''}
         </td>
-        <td style="width:43.75%; vertical-align:bottom; padding-bottom:4pt; padding-left:4pt;">
+        <td style="width:43.75%; vertical-align:top; padding-top:2.25cm; padding-left:4pt; line-height:1.24;">
           ${escapeHtml(agencyName)}<br/>${escapeHtml(agencyAddress)}
         </td>
       </tr>
     </table>
-    <p style="margin:8pt 0 8pt 47%;">${escapeHtml(docDate)}</p>
+    <p style="margin:8pt 0 8pt 42%;">${escapeHtml(docDate)}</p>
     <p style="margin:4pt 0;">เรื่อง&nbsp;&nbsp;&nbsp;${escapeHtml(subject)}</p>
     <p style="margin:4pt 0;">เรียน&nbsp;&nbsp;&nbsp;${escapeHtml(recipient)}</p>
     ${attachments ? `
-    <table style="width:100%; border-collapse:collapse; margin:4pt 0 8pt 0; font-size:16pt;">
+    <table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:16pt;">
       <tr>
         <td style="width:19%; vertical-align:top;">สิ่งที่ส่งมาด้วย</td>
         <td style="width:81%; vertical-align:top;">${escapeHtml(attachments)}</td>
       </tr>
     </table>` : ''}
-    ${paragraphs.map((p) => `<p style="margin:0 0 6pt 0; text-indent:2.5cm; text-align:left;">${escapeHtml(p)}</p>`).join('')}
+    ${paragraphs.map((p) => {
+      const isClosing = p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
+      return `<p style="margin:0 0 6pt 0; text-indent:2.5cm; text-align:left;${isClosing ? ' letter-spacing:-0.35pt; white-space:nowrap;' : ''}">${escapeHtml(p)}</p>`;
+    }).join('')}
     <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:16pt;">
       <tr>
         <td style="width:22%;"></td>
         <td style="width:78%; text-align:center;">
-          <p style="margin:0 0 24pt 0;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</p>
+          <p style="margin:0 0 40pt 0;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</p>
           <p style="margin:0;">(${escapeHtml(signerName || '.............................................')})</p>
           <p style="margin:2pt 0 0 0;">${escapeHtml(signerPosition)}</p>
         </td>
       </tr>
     </table>
-    <div style="margin-top:24pt; font-size:16pt; line-height:1.3;">
+    <div style="margin-top:24pt; font-size:16pt; line-height:1.28;">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
       ${footerEmail ? `<div>ไปรษณีย์อิเล็กทรอนิกส์ : ${escapeHtml(footerEmail)}</div>` : ''}
@@ -685,7 +679,7 @@ xmlns:w="urn:schemas-microsoft-com:office:word"
 xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="utf-8" /><title>${escapeHtml(tpl.shortName || tpl.name)}</title>
 <style>
-  @page Section1 { size: 21cm 29.7cm; margin: 1.5cm 2cm 2cm 3cm; mso-paper-source: 0; }
+  @page Section1 { size: 21cm 29.7cm; margin: 2.5cm 2cm 2cm 3cm; mso-paper-source: 0; }
   div.Section1 { page: Section1; }
   body { font-family: 'TH Sarabun New', 'Sarabun', sans-serif; font-size: 16pt; }
 </style></head>
@@ -703,9 +697,6 @@ xmlns="http://www.w3.org/TR/REC-html40">
   URL.revokeObjectURL(url);
 }
 
-// ==========================================
-// UI Setup & Event Binding
-// ==========================================
 function renderTemplateDropdown() {
   const select = document.getElementById('templateSelect');
   select.innerHTML = templates.map((t) => `
