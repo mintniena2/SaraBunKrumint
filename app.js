@@ -276,7 +276,7 @@ function renderExternalPageHtml(tpl, vals, person) {
       <div class="ext-header-grid">
         <div style="padding-bottom:3pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
         <div style="display:flex; justify-content:center;">${renderGarudaHtml(3)}</div>
-        <div style="padding-bottom:3pt; padding-left:8pt; line-height:1.32;">
+        <div style="padding-bottom:3pt; padding-left:4pt; line-height:1.25;">
           <div>${escapeHtml(agencyName)}</div>
           <div>${escapeHtml(agencyAddress)}</div>
         </div>
@@ -284,37 +284,37 @@ function renderExternalPageHtml(tpl, vals, person) {
 
       <div class="ext-date-row">${escapeHtml(docDate)}</div>
 
-      <div style="display:flex; align-items:baseline; gap:12px; margin-bottom:5pt;">
+      <div style="display:flex; align-items:baseline; gap:12px; margin-bottom:4pt;">
         <span style="white-space:nowrap;">เรื่อง</span>
         <span style="flex:1;">${escapeHtml(subject)}</span>
       </div>
 
-      <div style="display:flex; align-items:baseline; gap:12px; margin-bottom:5pt;">
+      <div style="display:flex; align-items:baseline; gap:12px; margin-bottom:4pt;">
         <span style="white-space:nowrap;">เรียน</span>
         <span style="flex:1;">${escapeHtml(recipient)}</span>
       </div>
 
       ${attachments ? `
-      <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:8pt;">
+      <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:6pt;">
         <span style="white-space:nowrap;">สิ่งที่ส่งมาด้วย</span>
         <div style="flex:1;">${escapeHtml(attachments)}</div>
       </div>` : ''}
 
-      <div style="margin-top:8pt;">
-        ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 8pt 0;">${escapeHtml(p)}</p>`).join('')}
+      <div style="margin-top:6pt;">
+        ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 6pt 0;">${escapeHtml(p)}</p>`).join('')}
       </div>
 
       <div class="ext-sign-grid">
         <div></div>
-        <div style="text-align:center; line-height:1.38;">
-          <div style="margin-bottom:28pt;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</div>
+        <div style="text-align:center; line-height:1.3;">
+          <div style="margin-bottom:24pt;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</div>
           <div>(${escapeHtml(signerName || '.............................................')})</div>
           <div>${escapeHtml(signerPosition)}</div>
         </div>
       </div>
     </div>
 
-    <div style="margin-top:34pt; font-size:16pt; line-height:1.38;">
+    <div style="margin-top:22pt; font-size:16pt; line-height:1.3;">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
       ${footerEmail ? `<div>ไปรษณีย์อิเล็กทรอนิกส์ : ${escapeHtml(footerEmail)}</div>` : ''}
@@ -384,12 +384,12 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
 
   return `
   <div class="a4-page a4-page-attachment">
-    <div style="text-align:center; margin-bottom:10pt; line-height:1.4;">
+    <div style="text-align:center; margin-bottom:10pt; line-height:1.35;">
       <div style="font-size:16pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
       <div style="font-size:16pt; font-weight:bold;">${escapeHtml(title)}</div>
     </div>
 
-    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:16pt; line-height:1.35;">
+    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:16pt; line-height:1.3;">
       <thead>
         <tr>
           <th style="border:1px solid #111; padding:5pt; width:7%; text-align:center; font-weight:bold;">ที่</th>
@@ -416,21 +416,21 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
 
     <div style="margin-bottom:22pt; font-size:16pt;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
 
-    <div style="display:grid; grid-template-columns:25% 75%; margin-bottom:32pt; font-size:16pt; line-height:1.45;">
+    <div style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:16pt; line-height:1.4;">
       <div></div>
       <div>
-        <div style="margin-bottom:18pt;">
-          <div>(ลงชื่อ) ........................................................ นายทะเบียน</div>
+        <div style="margin-bottom:16pt;">
+          <div style="white-space:nowrap;">(ลงชื่อ) .................................................... นายทะเบียน</div>
           <div style="padding-left:34pt;">(..................................................)</div>
         </div>
         <div>
-          <div>(ลงชื่อ) ........................................................ หัวหน้าสถานศึกษา</div>
+          <div style="white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</div>
           <div style="padding-left:34pt;">(..................................................)</div>
         </div>
       </div>
     </div>
 
-    <div style="text-align:center; font-size:16pt; margin-top:24pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
+    <div style="text-align:center; font-size:16pt; margin-top:20pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
   </div>`;
 }
 
@@ -502,7 +502,7 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
   const paragraphs = getEffectiveParagraphs(tpl, vals, person);
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.35; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.3; color:#111;">
     ${includeCopyStamp ? '<div style="text-align:center; color:#cc0000; font-size:24pt; font-weight:bold; margin-bottom:2pt;">สำเนา</div>' : ''}
     <table style="width:100%; table-layout:fixed; border-collapse:collapse;">
       <tr>
@@ -510,12 +510,12 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
         <td style="width:18.75%; text-align:center; vertical-align:top;">
           ${garudaPng ? `<img src="${garudaPng}" width="108" height="100" />` : ''}
         </td>
-        <td style="width:43.75%; vertical-align:bottom; padding-bottom:4pt; padding-left:8pt;">
+        <td style="width:43.75%; vertical-align:bottom; padding-bottom:4pt; padding-left:4pt;">
           ${escapeHtml(agencyName)}<br/>${escapeHtml(agencyAddress)}
         </td>
       </tr>
     </table>
-    <p style="margin:10pt 0 10pt 50%;">${escapeHtml(docDate)}</p>
+    <p style="margin:8pt 0 8pt 47%;">${escapeHtml(docDate)}</p>
     <p style="margin:4pt 0;">เรื่อง&nbsp;&nbsp;&nbsp;${escapeHtml(subject)}</p>
     <p style="margin:4pt 0;">เรียน&nbsp;&nbsp;&nbsp;${escapeHtml(recipient)}</p>
     ${attachments ? `
@@ -525,18 +525,18 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
         <td style="width:81%; vertical-align:top;">${escapeHtml(attachments)}</td>
       </tr>
     </table>` : ''}
-    ${paragraphs.map((p) => `<p style="margin:0 0 8pt 0; text-indent:2.5cm; text-align:left;">${escapeHtml(p)}</p>`).join('')}
-    <table style="width:100%; border-collapse:collapse; margin-top:18pt; font-size:16pt;">
+    ${paragraphs.map((p) => `<p style="margin:0 0 6pt 0; text-indent:2.5cm; text-align:left;">${escapeHtml(p)}</p>`).join('')}
+    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:16pt;">
       <tr>
         <td style="width:22%;"></td>
         <td style="width:78%; text-align:center;">
-          <p style="margin:0 0 28pt 0;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</p>
+          <p style="margin:0 0 24pt 0;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</p>
           <p style="margin:0;">(${escapeHtml(signerName || '.............................................')})</p>
           <p style="margin:2pt 0 0 0;">${escapeHtml(signerPosition)}</p>
         </td>
       </tr>
     </table>
-    <div style="margin-top:34pt; font-size:16pt; line-height:1.35;">
+    <div style="margin-top:24pt; font-size:16pt; line-height:1.3;">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
       ${footerEmail ? `<div>ไปรษณีย์อิเล็กทรอนิกส์ : ${escapeHtml(footerEmail)}</div>` : ''}
@@ -555,7 +555,7 @@ function buildMemoWordHtml(tpl, vals, person, garudaPng) {
   const paragraphs = getEffectiveParagraphs(tpl, vals, person);
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.35; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.3; color:#111;">
     ${includeCopyStamp ? '<div style="text-align:center; color:#cc0000; font-size:22pt; font-weight:bold; margin-bottom:4pt;">สำเนา</div>' : ''}
     <table style="width:100%; border-collapse:collapse;">
       <tr>
@@ -604,7 +604,7 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
     </tr>`).join('');
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.38; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.35; color:#111;">
     <div style="text-align:center; margin-bottom:10pt;">
       <div style="font-size:16pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
       <div style="font-size:16pt; font-weight:bold;">${escapeHtml(title)}</div>
@@ -639,16 +639,16 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
     <p style="margin:10pt 0 24pt 0;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</p>
     <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:16pt;">
       <tr>
-        <td style="width:28%;"></td>
-        <td style="width:72%; text-align:left; padding-left:18pt;">
-          <p style="margin:0;">(ลงชื่อ) ........................................................ นายทะเบียน</p>
+        <td style="width:22%;"></td>
+        <td style="width:78%; text-align:left; padding-left:14pt;">
+          <p style="margin:0; white-space:nowrap;">(ลงชื่อ) .................................................... นายทะเบียน</p>
           <p style="margin:4pt 0 20pt 34pt;">(..................................................)</p>
-          <p style="margin:0;">(ลงชื่อ) ........................................................ หัวหน้าสถานศึกษา</p>
+          <p style="margin:0; white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</p>
           <p style="margin:4pt 0 0 34pt;">(..................................................)</p>
         </td>
       </tr>
     </table>
-    <p style="text-align:center; margin-top:30pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</p>
+    <p style="text-align:center; margin-top:24pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</p>
   </div>`;
 }
 
