@@ -19,7 +19,9 @@ function esc(str) {
 }
 
 function nl2br(str) {
-  return esc(str).replace(/\n/g, '<br/>');
+  return esc(str)
+    .replace(/ {2,}/g, m => ' ' + '&nbsp;'.repeat(m.length - 1))
+    .replace(/\n/g, '<br/>');
 }
 
 function getGarudaHtml() {
@@ -144,6 +146,7 @@ function replacePlaceholders(text, data, person) {
     .replace(/\{\{school\}\}/g, p.school || '');
 
   Object.keys(data).forEach(k => {
+    if (k === '__customBodyText') return;
     out = out.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), data[k] ?? '');
   });
   return out;
@@ -168,9 +171,24 @@ const BUILTIN_TEMPLATES = [
       { key: 'phone', label: 'โทร.', type: 'text', default: '02-5240645' },
       { key: 'email', label: 'ไปรษณีย์อิเล็กทรอนิกส์', type: 'text', default: 'pte.akl_nfedc@dole.go.th' }
     ],
+    getDefaultBody: (data) => [
+      `ด้วย ${data.orgName || ''} มีความจำเป็นต้องตรวจสอบวุฒิการศึกษาของผู้ที่นำสำเนาหนังสือสำคัญแสดงวุฒิการศึกษามาใช้เป็นหลักฐานการสมัครเข้าเรียนต่อว่าเป็นหนังสือสำคัญแสดงวุฒิการศึกษาที่สถานศึกษาของท่านเป็นผู้ออกให้จริง เพื่อป้องกันการใช้วุฒิการศึกษาปลอม ในการสมัครเป็นนักศึกษา`,
+      `${data.orgName || ''} ใคร่ขอความอนุเคราะห์จากท่าน โปรดตรวจสอบสำเนาหนังสือสำคัญแสดงวุฒิการศึกษาดังรายชื่อที่แนบมาพร้อมนี้ ว่าเป็นสำเนาวุฒิการศึกษาที่ออกให้โดยสถานศึกษาของท่าน และมีข้อความตรงตามเอกสารต้นฉบับจริงหรือไม่ โปรดส่งผลการตรวจสอบวุฒิการศึกษา และสำเนาวุฒิการศึกษาที่ผ่านการตรวจสอบให้ทราบภายใน ${data.responseDays || '30 วัน'} นับแต่วันที่ได้รับหนังสือฉบับนี้`,
+      `จึงเรียนมาเพื่อโปรดพิจารณาให้ความอนุเคราะห์ และขอขอบพระคุณเป็นอย่างสูงมา ณ โอกาสนี้`
+    ].join('\n\n'),
     render: (data, people, mode) => {
       const renderSet = (personList, targetSchool) => {
         const toText = targetSchool ? `ผู้อำนวยการ${targetSchool}` : data.to;
+        const bodyRaw = (data.__customBodyText && data.__customBodyText.trim())
+          ? data.__customBodyText
+          : BUILTIN_TEMPLATES[0].getDefaultBody(data);
+        const bodyParagraphsHtml = bodyRaw
+          .split(/\n\s*\n+/)
+          .map(p => p.trimEnd())
+          .filter(p => p.trim().length > 0)
+          .map(p => `<p class="doc-indent" style="margin:0 0 8px 0;">${nl2br(replacePlaceholders(p, data, personList[0]))}</p>`)
+          .join('');
+
         const page1 = `
           <div class="a4-page external-page doc-font">
             <div>
@@ -204,15 +222,7 @@ const BUILTIN_TEMPLATES = [
                 </tr>
               </table>
 
-              <p class="doc-indent" style="margin:10px 0 8px 0;">
-                ด้วย ${esc(data.orgName)} มีความจำเป็นต้องตรวจสอบวุฒิการศึกษาของผู้ที่นำสำเนาหนังสือสำคัญแสดงวุฒิการศึกษามาใช้เป็นหลักฐานการสมัครเข้าเรียนต่อว่าเป็นหนังสือสำคัญแสดงวุฒิการศึกษาที่สถานศึกษาของท่านเป็นผู้ออกให้จริง เพื่อป้องกันการใช้วุฒิการศึกษาปลอม ในการสมัครเป็นนักศึกษา
-              </p>
-              <p class="doc-indent" style="margin:0 0 8px 0;">
-                ${esc(data.orgName)} ใคร่ขอความอนุเคราะห์จากท่าน โปรดตรวจสอบสำเนาหนังสือสำคัญแสดงวุฒิการศึกษาดังรายชื่อที่แนบมาพร้อมนี้ ว่าเป็นสำเนาวุฒิการศึกษาที่ออกให้โดยสถานศึกษาของท่าน และมีข้อความตรงตามเอกสารต้นฉบับจริงหรือไม่ โปรดส่งผลการตรวจสอบวุฒิการศึกษา และสำเนาวุฒิการศึกษาที่ผ่านการตรวจสอบให้ทราบภายใน ${esc(data.responseDays || '30 วัน')} นับแต่วันที่ได้รับหนังสือฉบับนี้
-              </p>
-              <p class="doc-indent" style="margin:0 0 14px 0;">
-                จึงเรียนมาเพื่อโปรดพิจารณาให้ความอนุเคราะห์ และขอขอบพระคุณเป็นอย่างสูงมา ณ โอกาสนี้
-              </p>
+              ${bodyParagraphsHtml}
 
               <table style="width:100%; border-collapse:collapse; margin-top:26px;">
                 <tr>
@@ -303,10 +313,14 @@ function hydrateCustomTemplate(tpl) {
   return {
     ...tpl,
     isCustom: true,
+    getDefaultBody: (data, person) => (tpl.bodyParagraphs || []).map(p => replacePlaceholders(p, data, person)).join('\n\n'),
     render: (data, people, mode) => {
       const renderDoc = (personList, singlePerson) => {
         const person = singlePerson || personList[0] || {};
-        const paras = (tpl.bodyParagraphs || []).map(p => {
+        const bodyRaw = (data.__customBodyText && data.__customBodyText.trim())
+          ? data.__customBodyText
+          : (tpl.bodyParagraphs || []).join('\n\n');
+        const paras = bodyRaw.split(/\n\s*\n+/).filter(p => p.trim().length > 0).map(p => {
           const text = replacePlaceholders(p, data, person);
           return `<p class="doc-indent" style="margin:0 0 8px 0;">${nl2br(text)}</p>`;
         }).join('');
@@ -428,7 +442,20 @@ function hydrateCustomTemplate(tpl) {
 let allTemplates = [];
 let currentTemplateId = BUILTIN_TEMPLATES[0].id;
 let formValues = {};
+let autoBodySync = true;
 let adminDraftFields = [];
+
+function getActiveTemplate() {
+  return allTemplates.find(t => t.id === currentTemplateId) || allTemplates[0];
+}
+
+function syncAutoBodyText() {
+  const tpl = getActiveTemplate();
+  const people = parseBatchPeople(document.getElementById('batchPeopleInput').value);
+  const text = tpl.getDefaultBody ? tpl.getDefaultBody(formValues, people[0]) : '';
+  formValues.__customBodyText = text;
+  document.getElementById('customBodyTextarea').value = text;
+}
 
 function loadAllTemplates() {
   const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES) || '[]');
@@ -445,7 +472,7 @@ function renderTemplateDropdown() {
 }
 
 function renderDynamicFields() {
-  const tpl = allTemplates.find(t => t.id === currentTemplateId) || allTemplates[0];
+  const tpl = getActiveTemplate();
   const container = document.getElementById('dynamicFields');
   formValues = {};
   container.innerHTML = tpl.fields.map(f => {
@@ -466,16 +493,21 @@ function renderDynamicFields() {
     `;
   }).join('');
 
+  autoBodySync = true;
+  document.getElementById('autoBodySyncToggle').checked = true;
+  syncAutoBodyText();
+
   container.querySelectorAll('.field-input').forEach(el => {
     el.addEventListener('input', () => {
       formValues[el.dataset.key] = el.value;
+      if (autoBodySync) syncAutoBodyText();
       updatePreview();
     });
   });
 }
 
 function updatePreview() {
-  const tpl = allTemplates.find(t => t.id === currentTemplateId) || allTemplates[0];
+  const tpl = getActiveTemplate();
   const people = parseBatchPeople(document.getElementById('batchPeopleInput').value);
   const mode = document.querySelector('input[name="batchMode"]:checked').value;
   document.getElementById('parsedCountBadge').textContent = people.length > 0
@@ -608,6 +640,11 @@ window.loadHistoryItem = (idx) => {
   document.querySelectorAll('.field-input').forEach(el => {
     if (formValues[el.dataset.key] !== undefined) el.value = formValues[el.dataset.key];
   });
+  if (item.values && item.values.__customBodyText !== undefined) {
+    autoBodySync = false;
+    document.getElementById('autoBodySyncToggle').checked = false;
+    document.getElementById('customBodyTextarea').value = item.values.__customBodyText;
+  }
   document.getElementById('batchPeopleInput').value = item.peopleRaw || '';
   updatePreview();
 };
@@ -687,7 +724,32 @@ document.addEventListener('DOMContentLoaded', () => {
     updatePreview();
   });
 
-  document.getElementById('batchPeopleInput').addEventListener('input', updatePreview);
+  document.getElementById('autoBodySyncToggle').addEventListener('change', e => {
+    autoBodySync = e.target.checked;
+    if (autoBodySync) {
+      syncAutoBodyText();
+      updatePreview();
+    }
+  });
+
+  document.getElementById('btnResetAutoBody').addEventListener('click', () => {
+    autoBodySync = true;
+    document.getElementById('autoBodySyncToggle').checked = true;
+    syncAutoBodyText();
+    updatePreview();
+  });
+
+  document.getElementById('customBodyTextarea').addEventListener('input', e => {
+    autoBodySync = false;
+    document.getElementById('autoBodySyncToggle').checked = false;
+    formValues.__customBodyText = e.target.value;
+    updatePreview();
+  });
+
+  document.getElementById('batchPeopleInput').addEventListener('input', () => {
+    if (autoBodySync) syncAutoBodyText();
+    updatePreview();
+  });
   document.querySelectorAll('input[name="batchMode"]').forEach(r => r.addEventListener('change', updatePreview));
   document.getElementById('btnPrint').addEventListener('click', () => window.print());
   document.getElementById('btnExportDoc').addEventListener('click', exportToWordDoc);
