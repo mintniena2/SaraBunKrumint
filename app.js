@@ -1,8 +1,9 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - ตารางกรอกข้อมูลสไตล์ Excel + นำเข้า/ส่งออก .xlsx/.csv
+// - คลิกแก้ไขรายชื่อ -> เด้ง Popup ตารางใหญ่เต็มจอ ป้องกันการกดพลาดนอกกรอบ
+// - โหมดร่าง (Draft) + ยืนยันก่อนปิดถ้ายังกรอก/บันทึกไม่เรียบร้อย
 // - รองรับคอลัมน์ คำนำหน้า, ชื่อ, นามสกุล, เรียนใคร, เรื่อง, รหัส, วุฒิ และปรับตามเอกสาร
-// - โหมดแอดมินออกแบบปุ่มหน้าเว็บ + ซิงค์แสดงผลพร้อมกันทุกเครื่องผ่าน Firebase Firestore
+// - โหมดแอดมินออกแบบปุ่มหน้าเว็บ + ซิงค์ทุกเครื่องผ่าน Firebase Firestore
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
@@ -20,18 +21,17 @@ const DEFAULT_FIREBASE_CONFIG = {
   // appId: "1:123456789:web:abcdef"
 };
 
-// คอลัมน์มาตรฐานที่มีให้เลือกใช้ในตาราง Excel
 const MASTER_COLUMNS = [
-  { key: 'prefix', label: 'คำนำหน้า', width: '90px' },
-  { key: 'firstName', label: 'ชื่อ', width: '120px' },
-  { key: 'lastName', label: 'นามสกุล', width: '130px' },
-  { key: 'recipient', label: 'เรียนใคร', width: '180px' },
-  { key: 'subject', label: 'เรื่อง', width: '180px' },
-  { key: 'studentCode', label: 'รหัส', width: '95px' },
-  { key: 'qualification', label: 'วุฒิ', width: '115px' },
-  { key: 'graduationYear', label: 'ปีจบ', width: '80px' },
-  { key: 'previousSchool', label: 'สถานศึกษาเดิม', width: '150px' },
-  { key: 'note', label: 'หมายเหตุ', width: '130px' }
+  { key: 'prefix', label: 'คำนำหน้า', minWidth: '100px' },
+  { key: 'firstName', label: 'ชื่อ', minWidth: '150px' },
+  { key: 'lastName', label: 'นามสกุล', minWidth: '150px' },
+  { key: 'recipient', label: 'เรียนใคร', minWidth: '210px' },
+  { key: 'subject', label: 'เรื่อง', minWidth: '210px' },
+  { key: 'studentCode', label: 'รหัส', minWidth: '110px' },
+  { key: 'qualification', label: 'วุฒิ', minWidth: '130px' },
+  { key: 'graduationYear', label: 'ปีจบ', minWidth: '90px' },
+  { key: 'previousSchool', label: 'สถานศึกษาเดิม', minWidth: '180px' },
+  { key: 'note', label: 'หมายเหตุ', minWidth: '150px' }
 ];
 
 const DEFAULT_TEMPLATES = [
@@ -138,7 +138,7 @@ const DEFAULT_SITE_CONFIG = {
     },
     {
       id: 'btn_open_excel',
-      label: '📊 กรอกตาราง Excel',
+      label: '📊 กรอกตารางรายชื่อ',
       actionType: 'open_excel',
       targetValue: '',
       color: 'emerald',
@@ -167,6 +167,12 @@ let peopleList = [
     customData: {}
   }
 ];
+
+// Draft State สำหรับตารางป๊อปอัพ (กันกดพลาดแล้วหายก่อนบันทึก)
+let draftPeopleList = [];
+let excelModalOpen = false;
+let excelHasUnsavedChanges = false;
+
 let printMode = 'combined';
 let includeAttachment = true;
 let includeCopyStamp = false;
@@ -174,13 +180,12 @@ let autoBodySync = true;
 let customBodyText = '';
 let isAdminMode = false;
 
-// State สำหรับ Cloud Sync (Firebase)
 let firestoreDb = null;
 let cloudUnsubscribe = null;
 let isApplyingCloudUpdate = false;
 
 // ==========================================
-// 1. การจัดการข้อมูลเริ่มต้น & Cloud Sync (Firestore)
+// 1. การจัดการข้อมูล & Cloud Sync (Firestore)
 // ==========================================
 
 function getActiveFirebaseConfig() {
@@ -223,7 +228,6 @@ function initCloudSync() {
     if (!firebase.apps.length) {
       firebase.initializeApp(cfg);
     } else {
-      // กรณีเปลี่ยน config ใหม่ในหน้าเว็บ
       const existing = firebase.app();
       if (existing.options.projectId !== cfg.projectId) {
         firebase.initializeApp(cfg, `app_${Date.now()}`);
@@ -237,7 +241,6 @@ function initCloudSync() {
       (snap) => {
         updateSyncBadge(true);
         if (!snap.exists) {
-          // สร้างข้อมูลเริ่มต้นบน Cloud ครั้งแรกอัตโนมัติ
           pushStateToCloud();
           return;
         }
@@ -259,7 +262,7 @@ function initCloudSync() {
             if (!currentExists && templates[0]) {
               selectTemplate(templates[0].id);
             } else {
-              renderExcelTables();
+              renderPeopleSummaryBox();
               renderPreview();
             }
             if (isAdminMode) renderAdminDesignerData();
@@ -298,18 +301,7 @@ async function pushStateToCloud() {
 function ensureTemplateColumns(tpl) {
   if (!tpl) return tpl;
   if (!Array.isArray(tpl.tableColumns) || tpl.tableColumns.length === 0) {
-    tpl.tableColumns = [
-      { key: 'prefix', label: 'คำนำหน้า' },
-      { key: 'firstName', label: 'ชื่อ' },
-      { key: 'lastName', label: 'นามสกุล' },
-      { key: 'recipient', label: 'เรียนใคร' },
-      { key: 'subject', label: 'เรื่อง' },
-      { key: 'studentCode', label: 'รหัส' },
-      { key: 'qualification', label: 'วุฒิ' },
-      { key: 'graduationYear', label: 'ปีจบ' },
-      { key: 'previousSchool', label: 'สถานศึกษาเดิม' },
-      { key: 'note', label: 'หมายเหตุ' }
-    ];
+    tpl.tableColumns = MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label }));
   }
   return tpl;
 }
@@ -467,7 +459,6 @@ function getPersonFullName(person) {
   const first = (person.firstName || '').trim();
   const last = (person.lastName || '').trim();
   const namePart = [first, last].filter(Boolean).join(' ');
-  // ป้องกันการเว้นวรรคหลังคำนำหน้าเช่น เด็กหญิง / นางสาว หรือเว้นวรรคตามเหมาะสม
   if (prefix && namePart) {
     return `${prefix}${prefix.endsWith('.') ? '' : ' '}${namePart}`.replace(/\s+/g, ' ').trim();
   }
@@ -556,7 +547,6 @@ function buildAutoBodyText(tpl, vals, person) {
 }
 
 function getEffectiveParagraphs(tpl, vals, person) {
-  // ถ้าเปิด autoBodySync ให้ดึงจาก tpl.bodyParagraphs เสมอ เพื่อให้โหมดแยกชุดละ 1 คน แทนค่าเฉพาะตัวของแต่ละคนได้ถูกต้อง
   const source = !autoBodySync && customBodyText && customBodyText.trim().length > 0
     ? customBodyText.split(/\n\s*\n+/)
     : (tpl.bodyParagraphs || []);
@@ -1030,7 +1020,7 @@ xmlns="http://www.w3.org/TR/REC-html40">
 }
 
 // ==========================================
-// 4. ระบบตาราง Excel & นำเข้า/ส่งออก (.xlsx / .csv / Paste)
+// 4. ระบบ Popup ตาราง Excel + กล่องสรุปแถบข้าง
 // ==========================================
 
 function createEmptyRow() {
@@ -1047,6 +1037,10 @@ function createEmptyRow() {
     note: '',
     customData: {}
   };
+}
+
+function cloneRows(list) {
+  return JSON.parse(JSON.stringify(Array.isArray(list) ? list : []));
 }
 
 function getActiveTableColumns() {
@@ -1073,23 +1067,96 @@ function setRowCellValue(row, colKey, val) {
   }
 }
 
-function renderSingleExcelTable(headEl, bodyEl, isCompact) {
+// แสดงกล่องสรุปรายชื่อแบบอ่านง่ายใน Sidebar (คลิกแล้วเด้ง Popup ใหญ่ขึ้นมาแก้ไข)
+function renderPeopleSummaryBox() {
+  const box = document.getElementById('peoplePreviewBox');
+  const validRows = peopleList.filter((r) => getPersonFullName(r) || r.studentCode || r.recipient);
+  document.getElementById('peopleSummary').textContent = `${validRows.length} รายชื่อ`;
+
+  if (peopleList.length === 0 || (peopleList.length === 1 && !getPersonFullName(peopleList[0]) && !peopleList[0].studentCode)) {
+    box.innerHTML = `
+      <div class="p-4 text-center text-xs text-slate-400">
+        ยังไม่มีรายชื่อ — คลิกที่นี่เพื่อเปิดตารางกรอกข้อมูล
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = peopleList.map((row, idx) => {
+    const name = getPersonFullName(row) || '(ยังไม่ระบุชื่อ-นามสกุล)';
+    const subParts = [];
+    if (row.studentCode) subParts.push(`รหัส: ${row.studentCode}`);
+    if (row.qualification) subParts.push(`วุฒิ: ${row.qualification}`);
+    if (row.recipient) subParts.push(`เรียน: ${row.recipient}`);
+    return `
+      <div data-open-row="${idx}" class="px-3 py-2 hover:bg-blue-50/70 flex items-start justify-between gap-2 transition">
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-slate-800 truncate">${idx + 1}. ${escapeHtml(name)}</div>
+          <div class="text-[11px] text-slate-500 truncate">${escapeHtml(subParts.join(' · ') || 'คลิกเพื่อกรอกรายละเอียดเพิ่มเติม')}</div>
+        </div>
+        <span class="text-[10px] text-blue-600 font-medium shrink-0 mt-0.5">แก้ไข</span>
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('[data-open-row]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = parseInt(el.getAttribute('data-open-row'), 10);
+      openExcelModal(idx);
+    });
+  });
+}
+
+function setExcelUnsavedState(dirty) {
+  excelHasUnsavedChanges = dirty;
+  const badge = document.getElementById('excelUnsavedBadge');
+  if (badge) {
+    if (dirty) badge.classList.remove('hidden');
+    else badge.classList.add('hidden');
+  }
+}
+
+function updateModalRowCounter() {
+  const list = draftPeopleList;
+  const validCount = list.filter((r) => getPersonFullName(r) || r.studentCode || r.recipient).length;
+  const incompleteCount = list.filter((r) => {
+    const hasAny = getPersonFullName(r) || r.studentCode || r.recipient || r.subject;
+    const missingName = !r.firstName && !r.lastName && !r.fullName;
+    return hasAny && missingName;
+  }).length;
+
+  const modalCount = document.getElementById('excelModalRowCount');
+  if (modalCount) {
+    modalCount.textContent = `ทั้งหมด ${list.length} แถว · กรอกชื่อแล้ว ${validCount} รายชื่อ` +
+      (incompleteCount > 0 ? ` (⚠️ มี ${incompleteCount} แถวที่ยังกรอกไม่ครบ)` : '');
+  }
+}
+
+function renderPopupExcelTable(focusRowIdx = null) {
+  const headEl = document.getElementById('fullExcelHead');
+  const bodyEl = document.getElementById('fullExcelBody');
   const cols = getActiveTableColumns();
+
   headEl.innerHTML = `
     <tr>
-      <th class="border border-slate-300 px-2 py-1.5 text-center w-9 bg-slate-100">#</th>
-      ${cols.map((c) => `<th class="border border-slate-300 px-2 py-1.5 text-left font-semibold whitespace-nowrap bg-slate-100">${escapeHtml(c.label)}</th>`).join('')}
-      <th class="border border-slate-300 px-2 py-1.5 text-center w-12 bg-slate-100">ลบ</th>
+      <th class="border border-slate-300 px-3 py-2.5 text-center w-12 bg-slate-100 sticky left-0 z-20">#</th>
+      ${cols.map((c) => {
+        const master = MASTER_COLUMNS.find((m) => m.key === c.key);
+        const minW = master ? master.minWidth : '140px';
+        return `<th class="border border-slate-300 px-3 py-2.5 text-left font-bold whitespace-nowrap bg-slate-100" style="min-width:${minW};">${escapeHtml(c.label)}</th>`;
+      }).join('')}
+      <th class="border border-slate-300 px-3 py-2.5 text-center w-14 bg-slate-100">ลบ</th>
     </tr>
   `;
 
-  if (peopleList.length === 0) {
-    peopleList.push(createEmptyRow());
+  if (draftPeopleList.length === 0) {
+    draftPeopleList.push(createEmptyRow());
   }
 
-  bodyEl.innerHTML = peopleList.map((row, rowIdx) => `
+  bodyEl.innerHTML = draftPeopleList.map((row, rowIdx) => `
     <tr class="hover:bg-blue-50/40">
-      <td class="border border-slate-200 px-2 py-1 text-center text-slate-500 font-mono bg-slate-50/60">${rowIdx + 1}</td>
+      <td class="border border-slate-200 px-3 py-1.5 text-center text-slate-500 font-mono bg-slate-50 sticky left-0 z-10">${rowIdx + 1}</td>
       ${cols.map((col) => `
         <td class="border border-slate-200 p-0">
           <input
@@ -1097,12 +1164,12 @@ function renderSingleExcelTable(headEl, bodyEl, isCompact) {
             data-row-idx="${rowIdx}"
             data-col-key="${escapeHtml(col.key)}"
             value="${escapeHtml(getRowCellValue(row, col.key))}"
-            placeholder="${isCompact ? '' : escapeHtml(col.label)}"
+            placeholder="${escapeHtml(col.label)}"
           />
         </td>
       `).join('')}
-      <td class="border border-slate-200 px-1 py-1 text-center">
-        <button type="button" data-remove-row="${rowIdx}" class="text-rose-600 hover:text-rose-800 font-bold px-1.5 cursor-pointer" title="ลบแถว">&times;</button>
+      <td class="border border-slate-200 px-2 py-1 text-center">
+        <button type="button" data-remove-row="${rowIdx}" class="text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded font-bold px-2 py-1 cursor-pointer" title="ลบแถว">&times;</button>
       </td>
     </tr>
   `).join('');
@@ -1111,53 +1178,95 @@ function renderSingleExcelTable(headEl, bodyEl, isCompact) {
     input.addEventListener('input', (e) => {
       const rIdx = parseInt(e.target.getAttribute('data-row-idx'), 10);
       const cKey = e.target.getAttribute('data-col-key');
-      if (!peopleList[rIdx]) return;
-      setRowCellValue(peopleList[rIdx], cKey, e.target.value);
+      if (!draftPeopleList[rIdx]) return;
+      setRowCellValue(draftPeopleList[rIdx], cKey, e.target.value);
+      setExcelUnsavedState(true);
+      updateModalRowCounter();
+    });
 
-      // ซิงค์ค่ากับตารางอีกฝั่ง (ระหว่าง sidebar กับ modal)
-      const otherBodyId = bodyEl.id === 'inlineExcelBody' ? 'fullExcelBody' : 'inlineExcelBody';
-      const otherInput = document.querySelector(`#${otherBodyId} input[data-row-idx="${rIdx}"][data-col-key="${CSS.escape(cKey)}"]`);
-      if (otherInput && otherInput.value !== e.target.value) {
-        otherInput.value = e.target.value;
+    // กด Enter เพื่อเลื่อนลงแถวถัดไปเหมือน Excel (ถ้าอยู่แถวสุดท้ายจะสร้างแถวใหม่ให้เลย)
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const rIdx = parseInt(e.target.getAttribute('data-row-idx'), 10);
+        const cKey = e.target.getAttribute('data-col-key');
+        const nextRowIdx = rIdx + 1;
+        if (nextRowIdx >= draftPeopleList.length) {
+          draftPeopleList.push(createEmptyRow());
+          setExcelUnsavedState(true);
+          renderPopupExcelTable(nextRowIdx);
+          const nextInput = document.querySelector(`#fullExcelBody input[data-row-idx="${nextRowIdx}"][data-col-key="${CSS.escape(cKey)}"]`);
+          if (nextInput) nextInput.focus();
+        } else {
+          const nextInput = document.querySelector(`#fullExcelBody input[data-row-idx="${nextRowIdx}"][data-col-key="${CSS.escape(cKey)}"]`);
+          if (nextInput) nextInput.focus();
+        }
       }
-
-      onPeopleListChanged(false);
     });
   });
 
   bodyEl.querySelectorAll('button[data-remove-row]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rIdx = parseInt(btn.getAttribute('data-remove-row'), 10);
-      if (peopleList.length <= 1) {
-        peopleList = [createEmptyRow()];
+      if (draftPeopleList.length <= 1) {
+        draftPeopleList = [createEmptyRow()];
       } else {
-        peopleList.splice(rIdx, 1);
+        draftPeopleList.splice(rIdx, 1);
       }
-      renderExcelTables();
-      onPeopleListChanged(true);
+      setExcelUnsavedState(true);
+      renderPopupExcelTable();
     });
   });
-}
 
-function renderExcelTables() {
-  renderSingleExcelTable(document.getElementById('inlineExcelHead'), document.getElementById('inlineExcelBody'), true);
-  renderSingleExcelTable(document.getElementById('fullExcelHead'), document.getElementById('fullExcelBody'), false);
-  updatePeopleSummary();
-}
+  updateModalRowCounter();
 
-function updatePeopleSummary() {
-  const validCount = peopleList.filter((r) => getPersonFullName(r) || r.studentCode || r.recipient).length;
-  document.getElementById('peopleSummary').textContent = `${validCount} รายชื่อ (จาก ${peopleList.length} แถว)`;
-  const modalCount = document.getElementById('excelModalRowCount');
-  if (modalCount) {
-    modalCount.textContent = `รวมทั้งหมด ${peopleList.length} แถว · พร้อมใช้งาน ${validCount} รายชื่อ`;
+  if (focusRowIdx !== null && focusRowIdx !== undefined) {
+    const firstCol = cols[0];
+    if (firstCol) {
+      const target = bodyEl.querySelector(`input[data-row-idx="${focusRowIdx}"][data-col-key="${CSS.escape(firstCol.key)}"]`);
+      if (target) setTimeout(() => target.focus(), 50);
+    }
   }
 }
 
-function onPeopleListChanged(rerenderTables = false) {
-  if (rerenderTables) renderExcelTables();
-  else updatePeopleSummary();
+function openExcelModal(focusRowIdx = null) {
+  const tpl = getActiveTemplate();
+  document.getElementById('excelModalTplName').textContent = tpl ? (tpl.shortName || tpl.name) : '';
+  draftPeopleList = cloneRows(peopleList);
+  if (draftPeopleList.length === 0) draftPeopleList.push(createEmptyRow());
+  setExcelUnsavedState(false);
+  excelModalOpen = true;
+  renderPopupExcelTable(focusRowIdx);
+  const m = document.getElementById('excelModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
 
+function saveAndCloseExcelModal() {
+  peopleList = cloneRows(draftPeopleList);
+  if (peopleList.length === 0) peopleList = [createEmptyRow()];
+  setExcelUnsavedState(false);
+  excelModalOpen = false;
+  const m = document.getElementById('excelModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+  onPeopleListChanged();
+}
+
+function attemptCancelExcelModal() {
+  if (excelHasUnsavedChanges) {
+    const ok = confirm('คุณกรอกหรือแก้ไขข้อมูลค้างไว้และยังไม่ได้กด "บันทึกและปิด"\nต้องการปิดหน้าต่างโดยไม่บันทึกใช่หรือไม่?');
+    if (!ok) return;
+  }
+  setExcelUnsavedState(false);
+  excelModalOpen = false;
+  const m = document.getElementById('excelModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+function onPeopleListChanged() {
+  renderPeopleSummaryBox();
   if (autoBodySync) {
     customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
@@ -1165,7 +1274,6 @@ function onPeopleListChanged(rerenderTables = false) {
   renderPreview();
 }
 
-// จับคู่หัวตาราง Excel หลากหลายชื่อให้เข้ากับคอลัมน์ในระบบอัตโนมัติ
 function mapExcelRowToPerson(rawRow, cols) {
   const row = createEmptyRow();
   const normalizedKeys = {};
@@ -1192,7 +1300,6 @@ function mapExcelRowToPerson(rawRow, cols) {
   row.previousSchool = findVal(['สถานศึกษาเดิม', 'สถานศึกษา', 'โรงเรียน', 'previousschool', 'school']);
   row.note = findVal(['หมายเหตุ', 'note', 'remark']);
 
-  // ถ้านำเข้าคอลัมน์รวม "ชื่อ-นามสกุล" มา ให้แยกให้อัตโนมัติถ้ายังไม่มีชื่อ/นามสกุล
   const combinedName = findVal(['ชื่อ-นามสกุล', 'ชื่อ - นามสกุล', 'ชื่อ – นามสกุล', 'ชื่อนามสกุล', 'fullname']);
   if (combinedName && !row.firstName && !row.lastName) {
     const parts = combinedName.split(/\s+/).filter(Boolean);
@@ -1208,7 +1315,6 @@ function mapExcelRowToPerson(rawRow, cols) {
     }
   }
 
-  // เก็บคอลัมน์พิเศษที่แอดมินเพิ่มเองตามแบบฟอร์ม
   cols.forEach((col) => {
     if (!(col.key in row)) {
       const val = findVal([col.label, col.key]);
@@ -1219,7 +1325,7 @@ function mapExcelRowToPerson(rawRow, cols) {
   return row;
 }
 
-function handleExcelFileUpload(file) {
+function handleExcelFileUpload(file, intoDraft = false) {
   if (!file) return;
   if (typeof XLSX === 'undefined') {
     alert('ไม่พบไลบรารีอ่านไฟล์ Excel (กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต)');
@@ -1249,9 +1355,14 @@ function handleExcelFileUpload(file) {
         return;
       }
 
-      peopleList = imported;
-      renderExcelTables();
-      onPeopleListChanged(false);
+      if (intoDraft) {
+        draftPeopleList = imported;
+        setExcelUnsavedState(true);
+        renderPopupExcelTable();
+      } else {
+        peopleList = imported;
+        onPeopleListChanged();
+      }
       alert(`นำเข้าข้อมูลจาก Excel สำเร็จ ${imported.length} รายชื่อ`);
     } catch (err) {
       alert('ไม่สามารถอ่านไฟล์ Excel ได้: ' + err.message);
@@ -1288,10 +1399,10 @@ function downloadExcelTemplate() {
   XLSX.writeFile(wb, `แบบฟอร์มนำเข้า_${safeName}.xlsx`);
 }
 
-function exportCurrentTableToExcel() {
+function exportTableToExcel(sourceList) {
   if (typeof XLSX === 'undefined') return;
   const cols = getActiveTableColumns();
-  const rows = peopleList.map((row) => {
+  const rows = sourceList.map((row) => {
     const obj = {};
     cols.forEach((col) => {
       obj[col.label] = getRowCellValue(row, col.key);
@@ -1342,17 +1453,16 @@ function confirmPasteData() {
   });
 
   if (replaceAll) {
-    peopleList = newRows;
+    draftPeopleList = newRows;
   } else {
-    // ถ้าแถวแรกเดิมยังว่างอยู่ ให้แทนที่ก่อนต่อท้าย
-    if (peopleList.length === 1 && !getPersonFullName(peopleList[0]) && !peopleList[0].studentCode) {
-      peopleList = newRows;
+    if (draftPeopleList.length === 1 && !getPersonFullName(draftPeopleList[0]) && !draftPeopleList[0].studentCode) {
+      draftPeopleList = newRows;
     } else {
-      peopleList = peopleList.concat(newRows);
+      draftPeopleList = draftPeopleList.concat(newRows);
     }
   }
-  renderExcelTables();
-  onPeopleListChanged(false);
+  setExcelUnsavedState(true);
+  renderPopupExcelTable();
   closePasteModal();
 }
 
@@ -1481,7 +1591,6 @@ function updateAdminModeUI() {
 }
 
 function renderAdminDesignerData() {
-  // 1. รายการปุ่มในหน้าเว็บ
   const listEl = document.getElementById('adminButtonsList');
   const buttons = siteConfig.buttons || [];
   if (buttons.length === 0) {
@@ -1548,21 +1657,17 @@ function renderAdminDesignerData() {
     });
   }
 
-  // Dropdown เลือกฟอร์มเป้าหมายสำหรับปุ่ม
   const tplSel = document.getElementById('btnTargetTplSelect');
   tplSel.innerHTML = templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.shortName || t.name)}</option>`).join('');
   syncTargetSelectVisibility();
 
-  // 2. ข้อมูลหัวเว็บ
   document.getElementById('cfgSiteTitle').value = siteConfig.siteTitle || '';
   document.getElementById('cfgSiteSubtitle').value = siteConfig.siteSubtitle || '';
   document.getElementById('cfgSiteBanner').value = siteConfig.bannerText || '';
   document.getElementById('cfgAdminPassword').value = siteConfig.adminPassword || 'admin1234';
 
-  // 3. คอลัมน์ตารางของเอกสารที่ใช้งานอยู่
   renderAdminColumnsSection();
 
-  // 4. Firebase config
   const cfg = getActiveFirebaseConfig();
   document.getElementById('firebaseConfigInput').value = cfg ? JSON.stringify(cfg, null, 2) : '';
   updateSyncBadge(Boolean(firestoreDb));
@@ -1596,7 +1701,6 @@ function renderAdminColumnsSection() {
   const activeCols = getActiveTableColumns();
   const activeMap = new Map(activeCols.map((c) => [c.key, c]));
 
-  // รวมคอลัมน์มาตรฐาน + คอลัมน์พิเศษที่มีในเทมเพลตนี้
   const allPossible = [...MASTER_COLUMNS];
   activeCols.forEach((c) => {
     if (!allPossible.some((m) => m.key === c.key)) {
@@ -1633,7 +1737,8 @@ function renderAdminColumnsSection() {
         tpl.tableColumns = tpl.tableColumns.filter((c) => c.key !== key);
       }
       saveTemplates(true);
-      renderExcelTables();
+      renderPeopleSummaryBox();
+      if (excelModalOpen) renderPopupExcelTable();
       renderAdminColumnsSection();
     });
   });
@@ -1648,21 +1753,6 @@ function openAdminDesignerModal() {
 
 function closeAdminDesignerModal() {
   const m = document.getElementById('adminDesignerModal');
-  m.classList.add('hidden');
-  m.classList.remove('flex');
-}
-
-function openExcelModal() {
-  const tpl = getActiveTemplate();
-  document.getElementById('excelModalTplName').textContent = tpl ? (tpl.shortName || tpl.name) : '';
-  renderExcelTables();
-  const m = document.getElementById('excelModal');
-  m.classList.remove('hidden');
-  m.classList.add('flex');
-}
-
-function closeExcelModal() {
-  const m = document.getElementById('excelModal');
   m.classList.add('hidden');
   m.classList.remove('flex');
 }
@@ -1736,7 +1826,7 @@ function selectTemplate(tplId) {
   document.getElementById('customBodyTextarea').value = customBodyText;
 
   renderDynamicFields();
-  renderExcelTables();
+  renderPeopleSummaryBox();
   renderPreview();
 }
 
@@ -1813,47 +1903,65 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('zoomRange').value = String(initialZoom);
   applyZoom(initialZoom);
 
-  // เปลี่ยนแบบฟอร์ม
   document.getElementById('templateSelect').addEventListener('change', (e) => {
     selectTemplate(e.target.value);
   });
 
-  // ควบคุมตาราง Excel (ทั้ง Sidebar และ Modal)
+  // คลิกกล่องสรุป หรือปุ่มเปิดตาราง -> เด้ง Popup ขนาดใหญ่
+  document.getElementById('openExcelModalBtn').addEventListener('click', () => openExcelModal());
+  document.getElementById('peoplePreviewBox').addEventListener('click', () => openExcelModal());
+
+  // นำเข้า / ส่งออก Excel
   document.getElementById('excelFileInput').addEventListener('change', (e) => {
-    handleExcelFileUpload(e.target.files[0]);
+    handleExcelFileUpload(e.target.files[0], false);
     e.target.value = '';
   });
   document.getElementById('modalExcelFileInput').addEventListener('change', (e) => {
-    handleExcelFileUpload(e.target.files[0]);
+    handleExcelFileUpload(e.target.files[0], true);
     e.target.value = '';
   });
 
   document.getElementById('downloadExcelTplBtn').addEventListener('click', downloadExcelTemplate);
   document.getElementById('modalDownloadTplBtn').addEventListener('click', downloadExcelTemplate);
-  document.getElementById('exportCurrentExcelBtn').addEventListener('click', exportCurrentTableToExcel);
-  document.getElementById('modalExportExcelBtn').addEventListener('click', exportCurrentTableToExcel);
+  document.getElementById('exportCurrentExcelBtn').addEventListener('click', () => exportTableToExcel(peopleList));
+  document.getElementById('modalExportExcelBtn').addEventListener('click', () => exportTableToExcel(draftPeopleList));
 
-  const addNewRowAction = () => {
-    peopleList.push(createEmptyRow());
-    renderExcelTables();
-    onPeopleListChanged(false);
-  };
-  document.getElementById('addRowQuickBtn').addEventListener('click', addNewRowAction);
-  document.getElementById('modalAddRowBtn').addEventListener('click', addNewRowAction);
+  // ปุ่มควบคุมภายใน Popup ตาราง
+  document.getElementById('modalAddRowBtn').addEventListener('click', () => {
+    draftPeopleList.push(createEmptyRow());
+    setExcelUnsavedState(true);
+    renderPopupExcelTable(draftPeopleList.length - 1);
+  });
 
   document.getElementById('modalClearRowsBtn').addEventListener('click', () => {
     if (!confirm('ล้างข้อมูลในตารางทั้งหมดใช่หรือไม่?')) return;
-    peopleList = [createEmptyRow()];
-    renderExcelTables();
-    onPeopleListChanged(false);
+    draftPeopleList = [createEmptyRow()];
+    setExcelUnsavedState(true);
+    renderPopupExcelTable();
   });
 
-  document.getElementById('openExcelModalBtn').addEventListener('click', openExcelModal);
-  document.getElementById('closeExcelModalBtn').addEventListener('click', closeExcelModal);
-  document.getElementById('doneExcelModalBtn').addEventListener('click', closeExcelModal);
+  document.getElementById('saveExcelModalBtn').addEventListener('click', saveAndCloseExcelModal);
+  document.getElementById('closeExcelModalBtn').addEventListener('click', attemptCancelExcelModal);
+  document.getElementById('cancelExcelModalBtn').addEventListener('click', attemptCancelExcelModal);
+
+  // ป้องกันการคลิกพื้นหลังสีดำนอกกล่อง Popup แล้วหลุด/ปิดโดยไม่ตั้งใจ
+  document.getElementById('excelModal').addEventListener('click', (e) => {
+    if (e.target.id === 'excelModal') {
+      // ไม่ปิดหน้าต่าง และเน้นปุ่มบันทึกให้เห็นชัด
+      const dlg = document.getElementById('excelModalDialog');
+      dlg.classList.add('ring-4', 'ring-amber-400/70');
+      setTimeout(() => dlg.classList.remove('ring-4', 'ring-amber-400/70'), 350);
+    }
+  });
+
+  // ป้องกันการกดปุ่ม Esc แล้ว Popup หายขณะกำลังพิมพ์ไม่ครบ
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && excelModalOpen) {
+      e.preventDefault();
+    }
+  });
 
   // Modal วางข้อมูลจาก Excel
-  document.getElementById('pasteExcelQuickBtn').addEventListener('click', openPasteModal);
   document.getElementById('modalPasteBtn').addEventListener('click', openPasteModal);
   document.getElementById('closePasteModalBtn').addEventListener('click', closePasteModal);
   document.getElementById('cancelPasteBtn').addEventListener('click', closePasteModal);
@@ -2107,7 +2215,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     tpl.tableColumns.push({ key, label });
     saveTemplates(true);
-    renderExcelTables();
+    renderPeopleSummaryBox();
+    if (excelModalOpen) renderPopupExcelTable();
     renderAdminColumnsSection();
     document.getElementById('newColKeyInput').value = '';
     document.getElementById('newColLabelInput').value = '';
