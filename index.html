@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS สำหรับอ่าน/เขียนไฟล์ Excel (.xlsx, .xls, .csv) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Firebase Compat SDK สำหรับซิงค์ปุ่มและแบบฟอร์มทุกเครื่องแบบ Real-time -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
@@ -115,6 +121,19 @@
       flex-shrink: 0;
     }
 
+    .excel-grid-table input {
+      width: 100%;
+      min-width: 85px;
+      background: transparent;
+      padding: 4px 6px;
+      font-size: 12px;
+      outline: none;
+    }
+    .excel-grid-table input:focus {
+      background: #eff6ff;
+      box-shadow: inset 0 0 0 1.5px #2563eb;
+    }
+
     @media print {
       @page {
         size: A4 portrait;
@@ -188,18 +207,30 @@
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
+  <!-- Header หลัก -->
   <header class="no-print bg-slate-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow">
     <div class="flex items-center gap-3">
       <span class="bg-amber-500 text-slate-950 font-bold text-xs px-2.5 py-1 rounded">สกร.</span>
       <div>
-        <h1 class="text-sm sm:text-base font-semibold leading-tight">ระบบสร้างเอกสารราชการอัจฉริยะ</h1>
-        <p class="text-[11px] text-slate-300">TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-2.5 ซม. · นำเข้าฟอร์ม JSON เพิ่มได้</p>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 id="siteTitleText" class="text-sm sm:text-base font-semibold leading-tight">ระบบสร้างเอกสารราชการอัจฉริยะ</h1>
+          <span id="syncStatusBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            โหมดเครื่องนี้ (Offline)
+          </span>
+        </div>
+        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-2.5 ซม. · รองรับนำเข้า Excel หลายรายชื่อ</p>
       </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
+      <button id="adminToggleBtn" type="button" class="px-3 py-1.5 text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 rounded-lg cursor-pointer">
+        🔒 โหมดแอดมิน
+      </button>
+      <button id="openAdminDesignerBtn" type="button" class="hidden px-3 py-1.5 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg cursor-pointer">
+        ⚙️ ออกแบบเว็บ / ปุ่ม / ซิงค์
+      </button>
       <button id="openManageBtn" type="button" class="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg cursor-pointer">
-        จัดการ / นำเข้าฟอร์ม (.json)
+        จัดการฟอร์ม (.json)
       </button>
       <button id="downloadDocBtn" type="button" class="px-3 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer">
         โหลด Word (.doc)
@@ -210,29 +241,80 @@
     </div>
   </header>
 
+  <!-- แถบประกาศจากแอดมิน (ซ่อนอัตโนมัติถ้าไม่มีข้อความ) -->
+  <div id="siteBannerBar" class="no-print hidden bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-amber-900 font-medium flex items-center justify-between">
+    <span id="siteBannerText"></span>
+  </div>
+
+  <!-- แถบปุ่มลัดที่แอดมินออกแบบได้เอง (แสดงพร้อมกันทุกเครื่องเมื่อซิงค์) -->
+  <div id="customButtonsSection" class="no-print bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center gap-2 shrink-0">
+    <span class="text-[11px] font-semibold text-slate-500 mr-1">ปุ่มลัด:</span>
+    <div id="customButtonsBar" class="flex flex-wrap items-center gap-2 flex-1"></div>
+    <button id="quickAddButtonBtn" type="button" class="hidden px-2.5 py-1 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg cursor-pointer">
+      + เพิ่มปุ่มหน้าเว็บ
+    </button>
+  </div>
+
   <div id="appShell" class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-    <aside class="no-print w-full lg:w-[440px] xl:w-[480px] shrink-0 bg-white border-r border-slate-200 overflow-y-auto p-4 space-y-4">
+    <aside class="no-print w-full lg:w-[460px] xl:w-[510px] shrink-0 bg-white border-r border-slate-200 overflow-y-auto p-4 space-y-4">
       <section class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2">
         <label for="templateSelect" class="block text-xs font-semibold text-slate-700">1. เลือกรูปแบบเอกสาร</label>
         <select id="templateSelect" class="w-full text-sm font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></select>
       </section>
 
+      <!-- ส่วนที่ 2: ตาราง Excel และนำเข้ารายชื่อ -->
       <section class="border border-blue-200 rounded-xl p-3 bg-blue-50/40 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <label for="peopleInput" class="text-xs font-semibold text-blue-950">2. รายชื่อนักศึกษา / บุคคล</label>
-          <span class="text-[11px] text-slate-500">รหัส|ชื่อ|วุฒิ|ปีจบ|โรงเรียน</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-blue-950">2. ตารางรายชื่อ / ข้อมูลแบบ Excel</span>
+          <span id="peopleSummary" class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full"></span>
         </div>
-        <textarea id="peopleInput" rows="3" class="w-full text-xs bg-white border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" placeholder="ตัวอย่าง: 9318|เด็กหญิง ณัฐมน ขันธสิทธิ์|ประถมศึกษา|2567|โรงเรียนวันครู2502"></textarea>
-        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <label class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1">
+            📥 นำเข้า Excel (.xlsx/.csv)
+            <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+          <button id="downloadExcelTplBtn" type="button" class="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-[11px] font-medium rounded-lg cursor-pointer">
+            📄 โหลดไฟล์ตัวอย่าง
+          </button>
+          <button id="openExcelModalBtn" type="button" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded-lg cursor-pointer ml-auto">
+            ⤢ ขยายตารางเต็มจอ
+          </button>
+        </div>
+
+        <!-- ตารางย่อในแถบด้านข้าง (พิมพ์แก้ได้ทันทีเหมือน Excel) -->
+        <div class="border border-slate-300 rounded-lg bg-white overflow-x-auto max-h-56 overflow-y-auto">
+          <table class="excel-grid-table w-full border-collapse text-xs">
+            <thead id="inlineExcelHead" class="bg-slate-100 sticky top-0 z-10 text-slate-700"></thead>
+            <tbody id="inlineExcelBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <button id="addRowQuickBtn" type="button" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-medium rounded-md cursor-pointer">
+              + เพิ่มแถว
+            </button>
+            <button id="pasteExcelQuickBtn" type="button" class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-medium rounded-md cursor-pointer">
+              📋 วางจาก Excel / ข้อความ
+            </button>
+          </div>
+          <button id="exportCurrentExcelBtn" type="button" class="text-[11px] text-blue-700 hover:underline font-medium cursor-pointer">
+            ส่งออกตารางนี้เป็น .xlsx
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-1 border-t border-blue-100">
           <label class="inline-flex items-center gap-1.5 cursor-pointer">
             <input type="radio" name="printMode" value="combined" checked />
             <span>รวมทุกคนในชุดเดียว</span>
           </label>
           <label class="inline-flex items-center gap-1.5 cursor-pointer">
             <input type="radio" name="printMode" value="individual" />
-            <span>แยกชุดละ 1 คน</span>
+            <span>แยกชุดละ 1 คน (ดึง เรียนใคร/เรื่อง ตามแถว)</span>
           </label>
         </div>
+
         <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-1 border-t border-blue-100">
           <label class="inline-flex items-center gap-1.5 cursor-pointer">
             <input id="includeAttachmentChk" type="checkbox" checked />
@@ -243,11 +325,10 @@
             <span>ประทับตรา "สำเนา" สีแดง</span>
           </label>
         </div>
-        <div id="peopleSummary" class="text-[11px] font-medium text-emerald-700"></div>
       </section>
 
       <section class="border border-slate-200 rounded-xl p-3 space-y-3">
-        <div class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร</div>
+        <div class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร (ค่าเริ่มต้น)</div>
 
         <div class="border border-blue-200 rounded-lg bg-blue-50/50 p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -260,9 +341,9 @@
             </button>
           </div>
           <label for="customBodyTextarea" class="block text-[11px] text-slate-600">
-            แก้ไขเนื้อหาตั้งแต่ "ด้วย ..." ถึง "... ณ โอกาสนี้" (จัดช่องว่าง / เคาะวรรคเองได้)
+            แก้ไขเนื้อหา (เว้น 2 บรรทัดเพื่อขึ้นย่อหน้าใหม่ · ใช้ตัวแปร {{ชื่อ}}, {{นามสกุล}}, {{เรียนใคร}}, {{รหัส}}, {{วุฒิ}} ได้)
           </label>
-          <textarea id="customBodyTextarea" rows="8" class="w-full text-xs leading-relaxed bg-white border border-blue-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></textarea>
+          <textarea id="customBodyTextarea" rows="7" class="w-full text-xs leading-relaxed bg-white border border-blue-200 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></textarea>
         </div>
 
         <div id="dynamicFieldsContainer" class="space-y-2.5"></div>
@@ -284,12 +365,89 @@
     </main>
   </div>
 
+  <!-- Modal 1: ตาราง Excel เต็มจอ -->
+  <div id="excelModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">ตารางกรอกข้อมูลแบบ Excel (<span id="excelModalTplName" class="text-blue-700"></span>)</h2>
+          <p class="text-xs text-slate-500">กรอกแยกหลายรายชื่อได้ทันที · ช่อง "เรียนใคร" และ "เรื่อง" ในแถวจะแทนที่เอกสารของคนนั้นอัตโนมัติเมื่อเลือก "แยกชุดละ 1 คน"</p>
+        </div>
+        <button id="closeExcelModalBtn" type="button" class="text-slate-500 hover:text-slate-800 text-xl font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <div class="px-5 py-2.5 border-b border-slate-200 flex flex-wrap items-center gap-2 bg-white text-xs">
+        <label class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg cursor-pointer">
+          📥 นำเข้าไฟล์ Excel (.xlsx/.xls/.csv)
+          <input id="modalExcelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+        </label>
+        <button id="modalDownloadTplBtn" type="button" class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium rounded-lg cursor-pointer">
+          📄 ดาวน์โหลดแบบฟอร์ม Excel ตัวอย่าง
+        </button>
+        <button id="modalExportExcelBtn" type="button" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-medium rounded-lg cursor-pointer">
+          💾 ส่งออกตารางนี้เป็น Excel
+        </button>
+        <button id="modalPasteBtn" type="button" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium rounded-lg cursor-pointer">
+          📋 วางข้อมูลจาก Excel / ข้อความ (|)
+        </button>
+        <button id="modalAddRowBtn" type="button" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg cursor-pointer ml-auto">
+          + เพิ่มแถวใหม่
+        </button>
+        <button id="modalClearRowsBtn" type="button" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-medium rounded-lg cursor-pointer">
+          ล้างตาราง
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-auto p-4 bg-slate-50">
+        <div class="border border-slate-300 rounded-xl bg-white overflow-x-auto shadow-xs">
+          <table class="excel-grid-table w-full border-collapse text-xs">
+            <thead id="fullExcelHead" class="bg-slate-100 text-slate-700 sticky top-0 z-10"></thead>
+            <tbody id="fullExcelBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between text-xs">
+        <span id="excelModalRowCount" class="font-medium text-slate-600"></span>
+        <button id="doneExcelModalBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg cursor-pointer">
+          เสร็จสิ้น และดูตัวอย่างเอกสาร
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: วางข้อมูลจาก Excel / ข้อความคั่น | -->
+  <div id="pasteModal" class="no-print fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900">วางข้อมูลจาก Excel หรือข้อความ</h3>
+        <button id="closePasteModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <p class="text-xs text-slate-600">
+        คัดลอกแถวจาก Excel / Google Sheets มาวางได้เลย (คั่นด้วย Tab) หรือคั่นด้วยเครื่องหมาย <code>|</code> ตามลำดับคอลัมน์ของเอกสารปัจจุบัน:<br/>
+        <span id="pasteColumnHint" class="font-semibold text-blue-700"></span>
+      </p>
+      <textarea id="pasteRawTextarea" rows="7" class="w-full text-xs border border-slate-300 rounded-lg p-2.5 font-mono focus:outline-none focus:ring-2 focus:ring-blue-600/20" placeholder="ตัวอย่าง:&#10;เด็กหญิง&#9;ณัฐมน&#9;ขันธสิทธิ์&#9;ผู้อำนวยการโรงเรียนวันครู2502&#9;ขอตรวจสอบวุฒิ&#9;9318&#9;ประถมศึกษา"></textarea>
+      <div class="flex items-center justify-between pt-1">
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+          <input id="pasteReplaceChk" type="checkbox" />
+          <span>แทนที่ข้อมูลเดิมทั้งหมด (ถ้าไม่ติ๊กจะต่อท้าย)</span>
+        </label>
+        <div class="flex gap-2">
+          <button id="cancelPasteBtn" type="button" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg cursor-pointer">ยกเลิก</button>
+          <button id="confirmPasteBtn" type="button" class="px-4 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg cursor-pointer">นำเข้าลงตาราง</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: จัดการและนำเข้าแบบฟอร์ม (.json) -->
   <div id="manageModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
         <div>
           <h2 class="text-sm font-bold text-slate-900">จัดการและนำเข้าแบบฟอร์ม (.json)</h2>
-          <p class="text-xs text-slate-500">เริ่มต้นด้วยแบบฟอร์ม 2 หน้านี้ก่อน สามารถนำเข้าไฟล์ .json หรือสร้างฟอร์มเพิ่มได้ภายหลัง</p>
+          <p class="text-xs text-slate-500">นำเข้า/ส่งออกไฟล์ .json หรือสร้างแบบฟอร์มใหม่เพิ่มในระบบได้</p>
         </div>
         <button id="closeManageModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">&times;</button>
       </div>
@@ -304,7 +462,7 @@
             สำรองฟอร์มทั้งหมด (.json)
           </button>
           <button id="resetDefaultBtn" type="button" class="px-3 py-1.5 bg-white hover:bg-amber-50 border border-amber-300 text-amber-800 font-medium rounded-lg cursor-pointer ml-auto">
-            รีเซ็ตเหลือเฉพาะฟอร์ม 2 หน้าเริ่มต้น
+            รีเซ็ตเหลือฟอร์มเริ่มต้น
           </button>
         </div>
 
@@ -332,8 +490,8 @@
               <input id="newTplSubject" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="เช่น ขออนุมัติดำเนินการ..." />
             </div>
             <div class="sm:col-span-2">
-              <label class="block text-slate-600 mb-1">เนื้อหาเอกสาร (เว้น 2 บรรทัดเพื่อขึ้นย่อหน้าใหม่)</label>
-              <textarea id="newTplBody" rows="4" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="ด้วย {{agencyName}} ..."></textarea>
+              <label class="block text-slate-600 mb-1">เนื้อหาเอกสาร (ใช้ตัวแปร {{ชื่อ}}, {{นามสกุล}}, {{เรียนใคร}}, {{เรื่อง}}, {{รหัส}}, {{วุฒิ}} ได้)</label>
+              <textarea id="newTplBody" rows="4" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="ด้วย {{agencyName}} ขอนำส่งข้อมูลของ {{คำนำหน้า}}{{ชื่อ}} {{นามสกุล}} ..."></textarea>
             </div>
           </div>
           <div class="flex justify-end">
@@ -342,6 +500,142 @@
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: เข้าสู่ระบบแอดมิน -->
+  <div id="adminLoginModal" class="no-print fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900">เข้าสู่โหมดผู้ดูแลระบบ (Admin)</h3>
+        <button id="closeAdminLoginBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อเพิ่ม/ลดปุ่ม ออกแบบหน้าเว็บ และตั้งค่าคอลัมน์ตาราง (รหัสเริ่มต้น: <code>admin1234</code>)</p>
+      <input id="adminPasswordInput" type="password" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/30" placeholder="รหัสผ่านแอดมิน" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="cancelAdminLoginBtn" type="button" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg cursor-pointer">ยกเลิก</button>
+        <button id="confirmAdminLoginBtn" type="button" class="px-4 py-1.5 text-xs bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg cursor-pointer">เข้าสู่ระบบ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Admin Designer (ออกแบบปุ่ม, หัวเว็บ, คอลัมน์ตาราง, ซิงค์ทุกเครื่อง) -->
+  <div id="adminDesignerModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+        <div>
+          <h2 class="text-sm font-bold">⚙️ ศูนย์ออกแบบเว็บไซต์และซิงค์ทุกเครื่อง (Admin Designer)</h2>
+          <p class="text-[11px] text-slate-300">เพิ่ม/ลดปุ่มหน้าเว็บ · ปรับคอลัมน์ตารางตามเอกสาร · ซิงค์แสดงผลพร้อมกันทุกเครื่อง</p>
+        </div>
+        <button id="closeAdminDesignerBtn" type="button" class="text-slate-300 hover:text-white text-xl font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-6 text-xs">
+        <!-- 1. ออกแบบปุ่มบนหน้าเว็บ -->
+        <section class="border border-slate-200 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-800">1. จัดการปุ่มลัดบนหน้าเว็บ (แสดงพร้อมกันทุกเครื่อง)</h3>
+          </div>
+          <div id="adminButtonsList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white"></div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+            <div class="font-semibold text-slate-700">+ เพิ่ม / แก้ไขปุ่ม</div>
+            <input id="editBtnId" type="hidden" />
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div>
+                <label class="block text-slate-600 mb-1">ชื่อปุ่ม *</label>
+                <input id="btnLabelInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="เช่น 📋 บันทึกข้อความ" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-1">การทำงานของปุ่ม</label>
+                <select id="btnActionTypeInput" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+                  <option value="select_template">เปิดแบบฟอร์มเอกสาร</option>
+                  <option value="open_excel">เปิดตาราง Excel เต็มจอ</option>
+                  <option value="import_excel">นำเข้าไฟล์ Excel</option>
+                  <option value="download_excel_tpl">โหลดแบบฟอร์ม Excel</option>
+                  <option value="export_word">ดาวน์โหลด Word (.doc)</option>
+                  <option value="print_pdf">พิมพ์ / บันทึก PDF</option>
+                  <option value="open_url">เปิดลิงก์ภายนอก (URL)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-1">ค่าเป้าหมาย (ID ฟอร์ม / URL)</label>
+                <input id="btnTargetInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="รหัสฟอร์ม หรือ https://..." />
+                <select id="btnTargetTplSelect" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white mt-1"></select>
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-1">สีปุ่ม</label>
+                <select id="btnColorInput" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+                  <option value="blue">น้ำเงิน</option>
+                  <option value="emerald">เขียว</option>
+                  <option value="amber">ส้ม/เหลือง</option>
+                  <option value="slate">เทาเข้ม</option>
+                  <option value="rose">แดง</option>
+                  <option value="violet">ม่วง</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2">
+              <button id="resetBtnFormBtn" type="button" class="px-3 py-1.5 border border-slate-300 rounded-lg bg-white cursor-pointer">ล้างช่อง</button>
+              <button id="saveButtonConfigBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg cursor-pointer">บันทึกปุ่ม</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ปรับแต่งหน้าเว็บและรหัสผ่านแอดมิน -->
+        <section class="border border-slate-200 rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-slate-800">2. ข้อความหัวเว็บ ประกาศ และรหัสผ่านแอดมิน</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-600 mb-1">ชื่อระบบ (หัวเว็บ)</label>
+              <input id="cfgSiteTitle" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">คำอธิบายใต้ชื่อระบบ</label>
+              <input id="cfgSiteSubtitle" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">แถบข้อความประกาศด้านบน (เว้นว่างเพื่อซ่อน)</label>
+              <input id="cfgSiteBanner" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" placeholder="เช่น อัปเดตแบบฟอร์มใหม่เดือนนี้แล้ว" />
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">รหัสผ่านแอดมิน</label>
+              <input id="cfgAdminPassword" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" />
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button id="saveSiteAppearanceBtn" type="button" class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg cursor-pointer">บันทึกการตั้งค่าหน้าเว็บ</button>
+          </div>
+        </section>
+
+        <!-- 3. กำหนดคอลัมน์ตาราง Excel ตามเอกสารที่เลือก -->
+        <section class="border border-slate-200 rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-slate-800">3. กำหนดคอลัมน์ตาราง Excel ของเอกสาร: <span id="adminColTplName" class="text-blue-700"></span></h3>
+          <p class="text-slate-500">เลือกเปิด/ปิด หรือเพิ่มคอลัมน์ที่จะแสดงในตาราง Excel ของเอกสารนี้ (เช่น คำนำหน้า, ชื่อ, นามสกุล, เรียนใคร, เรื่อง, รหัส, วุฒิ)</p>
+          <div id="adminColumnsList" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+            <input id="newColKeyInput" type="text" class="border border-slate-300 rounded-lg px-2.5 py-1.5 w-36" placeholder="รหัสตัวแปร (key)" />
+            <input id="newColLabelInput" type="text" class="border border-slate-300 rounded-lg px-2.5 py-1.5 flex-1 min-w-[160px]" placeholder="ชื่อหัวคอลัมน์ที่แสดงในตาราง (เช่น สังกัด)" />
+            <button id="addCustomColBtn" type="button" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg cursor-pointer">+ เพิ่มคอลัมน์</button>
+          </div>
+        </section>
+
+        <!-- 4. ตั้งค่า Cloud Sync (Firebase Firestore) -->
+        <section class="border border-blue-200 bg-blue-50/40 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-blue-950">4. ซิงค์ข้อมูลทุกเครื่องแบบ Real-time (Firebase Firestore)</h3>
+            <span id="cloudModalStatus" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-300"></span>
+          </div>
+          <p class="text-slate-600 leading-relaxed">
+            วาง <code>firebaseConfig</code> (JSON) จาก Firebase Console เพื่อเชื่อมฐานข้อมูลกลาง (เพื่อให้ทุกเครื่องใช้ได้เลยโดยไม่ต้องกรอกใหม่ ให้คัดลอกค่านี้ไปใส่ในตัวแปร <code>DEFAULT_FIREBASE_CONFIG</code> ในไฟล์ <code>app.js</code> แล้วอัปโหลดขึ้น GitHub Pages ด้วยครับ)
+          </p>
+          <textarea id="firebaseConfigInput" rows="5" class="w-full font-mono text-[11px] bg-white border border-blue-200 rounded-lg p-2.5" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'></textarea>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <button id="pushCloudNowBtn" type="button" class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium rounded-lg cursor-pointer">อัปโหลดข้อมูลทั้งหมดขึ้น Cloud ตอนนี้</button>
+            <button id="saveFirebaseConfigBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg cursor-pointer">บันทึกและเชื่อมต่อ Cloud</button>
+          </div>
+        </section>
       </div>
     </div>
   </div>
