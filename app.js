@@ -1,10 +1,38 @@
 // ==========================================
-// ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.) - Standalone GitHub Pages Build
-// ขอบบน 2.5 ซม. · ศูนย์ส่งเสริมอยู่ระดับตีนครุฑ · วันที่ใต้ตีนครุฑ
+// ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
+// - ตารางกรอกข้อมูลสไตล์ Excel + นำเข้า/ส่งออก .xlsx/.csv
+// - รองรับคอลัมน์ คำนำหน้า, ชื่อ, นามสกุล, เรียนใคร, เรื่อง, รหัส, วุฒิ และปรับตามเอกสาร
+// - โหมดแอดมินออกแบบปุ่มหน้าเว็บ + ซิงค์แสดงผลพร้อมกันทุกเครื่องผ่าน Firebase Firestore
 // ==========================================
 
-const STORAGE_KEY = 'sarabun_krumint_templates_v2';
+const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
+const STORAGE_KEY_SITE = 'sarabun_krumint_site_config_v3';
+const STORAGE_KEY_FIREBASE = 'sarabun_krumint_firebase_cfg_v1';
 const GARUDA_SRC = './garuda.png';
+
+// 👉 นำ Firebase Config จาก Firebase Console มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติทันทีที่เปิดเว็บ:
+const DEFAULT_FIREBASE_CONFIG = {
+  // apiKey: "AIzaSy...",
+  // authDomain: "your-app.firebaseapp.com",
+  // projectId: "your-app",
+  // storageBucket: "your-app.appspot.com",
+  // messagingSenderId: "123456789",
+  // appId: "1:123456789:web:abcdef"
+};
+
+// คอลัมน์มาตรฐานที่มีให้เลือกใช้ในตาราง Excel
+const MASTER_COLUMNS = [
+  { key: 'prefix', label: 'คำนำหน้า', width: '90px' },
+  { key: 'firstName', label: 'ชื่อ', width: '120px' },
+  { key: 'lastName', label: 'นามสกุล', width: '130px' },
+  { key: 'recipient', label: 'เรียนใคร', width: '180px' },
+  { key: 'subject', label: 'เรื่อง', width: '180px' },
+  { key: 'studentCode', label: 'รหัส', width: '95px' },
+  { key: 'qualification', label: 'วุฒิ', width: '115px' },
+  { key: 'graduationYear', label: 'ปีจบ', width: '80px' },
+  { key: 'previousSchool', label: 'สถานศึกษาเดิม', width: '150px' },
+  { key: 'note', label: 'หมายเหตุ', width: '130px' }
+];
 
 const DEFAULT_TEMPLATES = [
   {
@@ -17,13 +45,25 @@ const DEFAULT_TEMPLATES = [
     includeAttachmentList: true,
     attachmentTitle: 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา',
     signOffPhrase: 'ขอแสดงความนับถือ',
+    tableColumns: [
+      { key: 'prefix', label: 'คำนำหน้า' },
+      { key: 'firstName', label: 'ชื่อ' },
+      { key: 'lastName', label: 'นามสกุล' },
+      { key: 'recipient', label: 'เรียนใคร' },
+      { key: 'subject', label: 'เรื่อง' },
+      { key: 'studentCode', label: 'รหัส' },
+      { key: 'qualification', label: 'วุฒิ' },
+      { key: 'graduationYear', label: 'ปีจบ' },
+      { key: 'previousSchool', label: 'สถานศึกษาเดิม' },
+      { key: 'note', label: 'หมายเหตุ' }
+    ],
     fields: [
       { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' },
       { key: 'agencyName', label: 'ส่วนราชการเจ้าของเรื่อง', type: 'text', defaultValue: 'ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง' },
       { key: 'agencyAddress', label: 'ที่ตั้งส่วนราชการ', type: 'textarea', defaultValue: '40/4 หมู่ 7 ตำบลคลองสอง อำเภอคลองหลวง\nจังหวัดปทุมธานี 12120' },
       { key: 'docDate', label: 'วัน เดือน ปี', type: 'text', defaultValue: 'สิงหาคม 2569' },
-      { key: 'subject', label: 'เรื่อง', type: 'text', defaultValue: 'ขอความอนุเคราะห์ตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา' },
-      { key: 'recipient', label: 'เรียน', type: 'text', defaultValue: 'ผู้อำนวยการโรงเรียนวันครู2502' },
+      { key: 'subject', label: 'เรื่อง (ค่าเริ่มต้น)', type: 'text', defaultValue: 'ขอความอนุเคราะห์ตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา' },
+      { key: 'recipient', label: 'เรียน (ค่าเริ่มต้น)', type: 'text', defaultValue: 'ผู้อำนวยการโรงเรียนวันครู2502' },
       { key: 'attachments', label: 'สิ่งที่ส่งมาด้วย', type: 'textarea', defaultValue: '1. บัญชีรายชื่อขอตรวจสอบวุฒิการศึกษา          จำนวน 1 ชุด\n2. สำเนาหนังสือสำคัญแสดงวุฒิการศึกษา          จำนวน 1 ชุด' },
       { key: 'responseDays', label: 'กำหนดส่งผลตรวจสอบ', type: 'text', defaultValue: '30 วัน' },
       { key: 'signerName', label: 'ชื่อผู้ลงนาม', type: 'text', defaultValue: 'นางทัศดาพร ลองชัย' },
@@ -37,48 +77,300 @@ const DEFAULT_TEMPLATES = [
       '{{agencyName}} ใคร่ขอความอนุเคราะห์จากท่าน โปรดตรวจสอบสำเนาหนังสือสำคัญแสดงวุฒิการศึกษาดังรายชื่อที่แนบมาพร้อมนี้ ว่าเป็นสำเนาวุฒิการศึกษาที่ออกให้โดยสถานศึกษาของท่าน และมีข้อความตรงตามเอกสารต้นฉบับจริงหรือไม่ โปรดส่งผลการตรวจสอบวุฒิการศึกษา และสำเนาวุฒิการศึกษาที่ผ่านการตรวจสอบให้ทราบภายใน {{responseDays}} นับแต่วันที่ได้รับหนังสือฉบับนี้',
       'จึงเรียนมาเพื่อโปรดพิจารณาให้ความอนุเคราะห์ และขอขอบพระคุณเป็นอย่างสูงมา ณ โอกาสนี้'
     ]
+  },
+  {
+    id: 'memo-general-person',
+    name: 'บันทึกข้อความ — รายงาน / ส่งตัวนักศึกษา (อ้างอิงรายชื่อจากตาราง Excel)',
+    shortName: 'บันทึกข้อความตามรายชื่อ',
+    category: 'memo',
+    isSystem: true,
+    includeCopyStampDefault: false,
+    includeAttachmentList: false,
+    attachmentTitle: 'บัญชีรายชื่อแนบท้ายบันทึกข้อความ',
+    signOffPhrase: '',
+    tableColumns: [
+      { key: 'prefix', label: 'คำนำหน้า' },
+      { key: 'firstName', label: 'ชื่อ' },
+      { key: 'lastName', label: 'นามสกุล' },
+      { key: 'recipient', label: 'เรียนใคร' },
+      { key: 'subject', label: 'เรื่อง' },
+      { key: 'studentCode', label: 'รหัส' },
+      { key: 'qualification', label: 'วุฒิ' },
+      { key: 'note', label: 'หมายเหตุ' }
+    ],
+    fields: [
+      { key: 'department', label: 'ส่วนราชการ', type: 'text', defaultValue: 'ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง งานการเรียนรู้เพื่อคุณวุฒิตามระดับ' },
+      { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' },
+      { key: 'docDate', label: 'วันที่', type: 'text', defaultValue: 'สิงหาคม 2569' },
+      { key: 'subject', label: 'เรื่อง (ค่าเริ่มต้น)', type: 'text', defaultValue: 'ขอรายงานข้อมูลนักศึกษา' },
+      { key: 'recipient', label: 'เรียน (ค่าเริ่มต้น)', type: 'text', defaultValue: 'ผู้อำนวยการศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง' },
+      { key: 'signerName', label: 'ชื่อผู้ลงนาม', type: 'text', defaultValue: 'นางทัศดาพร ลองชัย' },
+      { key: 'signerPosition', label: 'ตำแหน่งผู้ลงนาม', type: 'text', defaultValue: 'ผู้อำนวยการศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง' }
+    ],
+    bodyParagraphs: [
+      'ด้วยข้าพเจ้าขอนำส่งข้อมูลของ {{คำนำหน้า}}{{ชื่อ}} {{นามสกุล}} รหัสนักศึกษา {{รหัส}} ระดับวุฒิการศึกษา {{วุฒิ}} เพื่อประกอบการพิจารณาดำเนินการในส่วนที่เกี่ยวข้องต่อไป',
+      'จึงเรียนมาเพื่อโปรดพิจารณา'
+    ]
   }
 ];
 
+const DEFAULT_SITE_CONFIG = {
+  siteTitle: 'ระบบสร้างเอกสารราชการอัจฉริยะ',
+  siteSubtitle: 'TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-2.5 ซม. · รองรับนำเข้า Excel หลายรายชื่อ',
+  bannerText: '',
+  adminPassword: 'admin1234',
+  buttons: [
+    {
+      id: 'btn_verify_doc',
+      label: '📄 หนังสือตรวจสอบวุฒิ',
+      actionType: 'select_template',
+      targetValue: 'external-verify-letter',
+      color: 'blue',
+      visible: true
+    },
+    {
+      id: 'btn_memo_doc',
+      label: '📝 บันทึกข้อความ',
+      actionType: 'select_template',
+      targetValue: 'memo-general-person',
+      color: 'violet',
+      visible: true
+    },
+    {
+      id: 'btn_open_excel',
+      label: '📊 กรอกตาราง Excel',
+      actionType: 'open_excel',
+      targetValue: '',
+      color: 'emerald',
+      visible: true
+    }
+  ]
+};
+
+// State หลักของระบบ
 let templates = [];
+let siteConfig = JSON.parse(JSON.stringify(DEFAULT_SITE_CONFIG));
 let activeTemplateId = 'external-verify-letter';
 let fieldValues = {};
-let peopleList = [];
+let peopleList = [
+  {
+    prefix: 'เด็กหญิง',
+    firstName: 'ณัฐมน',
+    lastName: 'ขันธสิทธิ์',
+    recipient: 'ผู้อำนวยการโรงเรียนวันครู2502',
+    subject: 'ขอความอนุเคราะห์ตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา',
+    studentCode: '9318',
+    qualification: 'ประถมศึกษา',
+    graduationYear: '2567',
+    previousSchool: 'โรงเรียนวันครู2502',
+    note: '',
+    customData: {}
+  }
+];
 let printMode = 'combined';
 let includeAttachment = true;
 let includeCopyStamp = false;
 let autoBodySync = true;
 let customBodyText = '';
+let isAdminMode = false;
 
-function loadTemplates() {
+// State สำหรับ Cloud Sync (Firebase)
+let firestoreDb = null;
+let cloudUnsubscribe = null;
+let isApplyingCloudUpdate = false;
+
+// ==========================================
+// 1. การจัดการข้อมูลเริ่มต้น & Cloud Sync (Firestore)
+// ==========================================
+
+function getActiveFirebaseConfig() {
+  if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.projectId) {
+    return DEFAULT_FIREBASE_CONFIG;
+  }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY_FIREBASE);
     if (raw) {
       const parsed = JSON.parse(raw);
+      if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+    }
+  } catch (e) {
+    console.warn('read firebase cfg error:', e);
+  }
+  return null;
+}
+
+function updateSyncBadge(connected, labelText) {
+  const badge = document.getElementById('syncStatusBadge');
+  const modalStatus = document.getElementById('cloudModalStatus');
+  if (badge) {
+    badge.textContent = labelText || (connected ? '🟢 ซิงค์ออนไลน์ทุกเครื่อง' : '🟡 โหมดเครื่องนี้ (Offline)');
+    badge.className = connected
+      ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+      : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+  }
+  if (modalStatus) {
+    modalStatus.textContent = connected ? '🟢 เชื่อมต่อ Cloud แล้ว' : '🟡 ยังไม่ได้เชื่อมต่อ Cloud';
+  }
+}
+
+function initCloudSync() {
+  const cfg = getActiveFirebaseConfig();
+  if (!cfg || typeof firebase === 'undefined') {
+    updateSyncBadge(false);
+    return;
+  }
+  try {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(cfg);
+    } else {
+      // กรณีเปลี่ยน config ใหม่ในหน้าเว็บ
+      const existing = firebase.app();
+      if (existing.options.projectId !== cfg.projectId) {
+        firebase.initializeApp(cfg, `app_${Date.now()}`);
+      }
+    }
+    firestoreDb = firebase.firestore();
+    const docRef = firestoreDb.collection('sarabun_krumint').doc('shared_state');
+
+    if (cloudUnsubscribe) cloudUnsubscribe();
+    cloudUnsubscribe = docRef.onSnapshot(
+      (snap) => {
+        updateSyncBadge(true);
+        if (!snap.exists) {
+          // สร้างข้อมูลเริ่มต้นบน Cloud ครั้งแรกอัตโนมัติ
+          pushStateToCloud();
+          return;
+        }
+        const data = snap.data();
+        if (!data) return;
+
+        isApplyingCloudUpdate = true;
+        try {
+          if (data.siteConfig && typeof data.siteConfig === 'object') {
+            siteConfig = Object.assign({}, DEFAULT_SITE_CONFIG, data.siteConfig);
+            localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig));
+            applySiteConfigToUI();
+          }
+          if (Array.isArray(data.templates) && data.templates.length > 0) {
+            templates = data.templates.map(ensureTemplateColumns);
+            localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
+            renderTemplateDropdown();
+            const currentExists = templates.some((t) => t.id === activeTemplateId);
+            if (!currentExists && templates[0]) {
+              selectTemplate(templates[0].id);
+            } else {
+              renderExcelTables();
+              renderPreview();
+            }
+            if (isAdminMode) renderAdminDesignerData();
+          }
+        } finally {
+          isApplyingCloudUpdate = false;
+        }
+      },
+      (err) => {
+        console.warn('Firestore snapshot error:', err);
+        updateSyncBadge(false, '🔴 เชื่อมต่อ Cloud ไม่สำเร็จ');
+      }
+    );
+  } catch (e) {
+    console.warn('initCloudSync error:', e);
+    updateSyncBadge(false, '🔴 Config Cloud ไม่ถูกต้อง');
+  }
+}
+
+async function pushStateToCloud() {
+  if (!firestoreDb || isApplyingCloudUpdate) return;
+  try {
+    await firestoreDb.collection('sarabun_krumint').doc('shared_state').set(
+      {
+        siteConfig,
+        templates,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (e) {
+    console.warn('pushStateToCloud error:', e);
+  }
+}
+
+function ensureTemplateColumns(tpl) {
+  if (!tpl) return tpl;
+  if (!Array.isArray(tpl.tableColumns) || tpl.tableColumns.length === 0) {
+    tpl.tableColumns = [
+      { key: 'prefix', label: 'คำนำหน้า' },
+      { key: 'firstName', label: 'ชื่อ' },
+      { key: 'lastName', label: 'นามสกุล' },
+      { key: 'recipient', label: 'เรียนใคร' },
+      { key: 'subject', label: 'เรื่อง' },
+      { key: 'studentCode', label: 'รหัส' },
+      { key: 'qualification', label: 'วุฒิ' },
+      { key: 'graduationYear', label: 'ปีจบ' },
+      { key: 'previousSchool', label: 'สถานศึกษาเดิม' },
+      { key: 'note', label: 'หมายเหตุ' }
+    ];
+  }
+  return tpl;
+}
+
+function loadLocalState() {
+  try {
+    const rawTpl = localStorage.getItem(STORAGE_KEY_TEMPLATES);
+    if (rawTpl) {
+      const parsed = JSON.parse(rawTpl);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        templates = parsed;
-        return;
+        templates = parsed.map(ensureTemplateColumns);
       }
     }
   } catch (e) {
     console.warn('loadTemplates error:', e);
   }
-  templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES));
-  saveTemplates();
+  if (templates.length === 0) {
+    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateColumns);
+    localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
+  }
+
+  try {
+    const rawSite = localStorage.getItem(STORAGE_KEY_SITE);
+    if (rawSite) {
+      const parsedSite = JSON.parse(rawSite);
+      if (parsedSite && typeof parsedSite === 'object') {
+        siteConfig = Object.assign({}, DEFAULT_SITE_CONFIG, parsedSite);
+      }
+    }
+  } catch (e) {
+    console.warn('loadSiteConfig error:', e);
+  }
 }
 
-function saveTemplates() {
+function saveTemplates(syncCloud = true) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
+    localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
   } catch (e) {
     console.warn('saveTemplates error:', e);
   }
+  if (syncCloud) pushStateToCloud();
 }
+
+function saveSiteConfig(syncCloud = true) {
+  try {
+    localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig));
+  } catch (e) {
+    console.warn('saveSiteConfig error:', e);
+  }
+  applySiteConfigToUI();
+  if (syncCloud) pushStateToCloud();
+}
+
+// ==========================================
+// 2. การแปลงแบบฟอร์ม JSON & ตัวแปรเอกสาร
+// ==========================================
 
 function convertLegacyTemplate(item) {
   if (!item || typeof item !== 'object' || typeof item.name !== 'string') return null;
   if (Array.isArray(item.fields)) {
-    return Object.assign({}, item, { isSystem: Boolean(item.isSystem) });
+    return ensureTemplateColumns(Object.assign({}, item, { isSystem: Boolean(item.isSystem) }));
   }
   if (typeof item.bodyTemplate !== 'string') return null;
 
@@ -95,8 +387,8 @@ function convertLegacyTemplate(item) {
   const cleanBody = String(item.bodyTemplate || '')
     .replace(/\{\{org\}\}/g, '{{agencyName}}')
     .replace(/\{\{name\}\}/g, '{{ชื่อ-นามสกุล}}')
-    .replace(/\{\{id\}\}/g, '{{รหัสประจำตัว}}')
-    .replace(/\{\{degree\}\}/g, '{{วุฒิการศึกษา}}')
+    .replace(/\{\{id\}\}/g, '{{รหัส}}')
+    .replace(/\{\{degree\}\}/g, '{{วุฒิ}}')
     .replace(/\{\{year\}\}/g, '{{ปีที่จบ}}')
     .replace(/\{\{school\}\}/g, '{{สถานศึกษาเดิม}}');
 
@@ -116,7 +408,7 @@ function convertLegacyTemplate(item) {
         { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' }
       ];
 
-  return {
+  return ensureTemplateColumns({
     id: String(item.id || `imported-${Date.now()}-${Math.floor(Math.random() * 1000)}`),
     name: String(item.name),
     shortName: String(item.shortName || item.name).slice(0, 60),
@@ -126,6 +418,7 @@ function convertLegacyTemplate(item) {
     includeAttachmentList: Boolean(item.includeAttachmentList || cleanBody.includes('{{table}}')),
     attachmentTitle: String(item.attachmentTitle || 'บัญชีรายชื่อนักศึกษาแนบท้าย'),
     signOffPhrase: category === 'external' ? 'ขอแสดงความนับถือ' : '',
+    tableColumns: MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
     fields: [
       ...baseFields,
       { key: 'docDate', label: 'วัน เดือน ปี', type: 'text', defaultValue: 'สิงหาคม 2569' },
@@ -136,7 +429,7 @@ function convertLegacyTemplate(item) {
       { key: 'signerPosition', label: 'ตำแหน่งผู้ลงนาม', type: 'text', defaultValue: String(item.defaultSignerPos || '') }
     ],
     bodyParagraphs: paragraphs.length ? paragraphs : ['{{subject}}']
-  };
+  });
 }
 
 function normalizeImportedJson(parsed) {
@@ -167,60 +460,90 @@ function escapeHtml(str) {
     .replace(/\n/g, '<br/>');
 }
 
-function parsePeople(rawText) {
-  const tokens = String(rawText || '')
-    .split(/[,;\n]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+function getPersonFullName(person) {
+  if (!person) return '';
+  if (person.fullName && !person.firstName && !person.lastName) return person.fullName;
+  const prefix = (person.prefix || '').trim();
+  const first = (person.firstName || '').trim();
+  const last = (person.lastName || '').trim();
+  const namePart = [first, last].filter(Boolean).join(' ');
+  // ป้องกันการเว้นวรรคหลังคำนำหน้าเช่น เด็กหญิง / นางสาว หรือเว้นวรรคตามเหมาะสม
+  if (prefix && namePart) {
+    return `${prefix}${prefix.endsWith('.') ? '' : ' '}${namePart}`.replace(/\s+/g, ' ').trim();
+  }
+  return (prefix || namePart || person.fullName || '').trim();
+}
 
-  return tokens.map((token, idx) => {
-    if (token.includes('|')) {
-      const parts = token.split('|').map((p) => p.trim());
-      return {
-        studentCode: parts[0] || '',
-        fullName: parts[1] || parts[0] || `รายชื่อที่ ${idx + 1}`,
-        qualification: parts[2] || '',
-        graduationYear: parts[3] || '',
-        previousSchool: parts[4] || '',
-        note: parts[5] || ''
-      };
+function getEffectiveValuesForPerson(vals, person) {
+  const effective = Object.assign({}, vals);
+  if (person) {
+    if (person.recipient && person.recipient.trim()) {
+      effective.recipient = person.recipient.trim();
     }
-    return {
-      studentCode: '',
-      fullName: token,
-      qualification: '',
-      graduationYear: '',
-      previousSchool: '',
-      note: ''
-    };
-  });
+    if (person.subject && person.subject.trim()) {
+      effective.subject = person.subject.trim();
+    }
+    if (person.customData && typeof person.customData === 'object') {
+      Object.keys(person.customData).forEach((k) => {
+        if (person.customData[k] !== undefined && String(person.customData[k]).trim() !== '') {
+          effective[k] = person.customData[k];
+        }
+      });
+    }
+  }
+  return effective;
 }
 
 function resolveTokens(text, vals, person, tpl) {
   if (!text) return '';
-  const map = Object.assign({}, vals, {
-    'ส่วนราชการ': vals.department || vals.agencyName || '',
-    'หน่วยงาน': vals.agencyName || vals.department || '',
-    'ที่': vals.docNumber || '',
-    'วันที่': vals.docDate || '',
-    'เรื่อง': vals.subject || '',
-    'เรียน': vals.recipient || '',
-    'ผู้ลงนาม': vals.signerName || '',
-    'ตำแหน่งผู้ลงนาม': vals.signerPosition || '',
-    'ชื่อ-นามสกุล': (person && person.fullName) || '............................................',
-    'ชื่อนามสกุล': (person && person.fullName) || '............................................',
+  const effVals = getEffectiveValuesForPerson(vals, person);
+  const fullName = getPersonFullName(person) || '............................................';
+  const map = Object.assign({}, effVals, {
+    'ส่วนราชการ': effVals.department || effVals.agencyName || '',
+    'หน่วยงาน': effVals.agencyName || effVals.department || '',
+    'ที่': effVals.docNumber || '',
+    'วันที่': effVals.docDate || '',
+    'เรื่อง': effVals.subject || '',
+    'เรียน': effVals.recipient || '',
+    'เรียนใคร': effVals.recipient || '',
+    'ผู้ลงนาม': effVals.signerName || '',
+    'ตำแหน่งผู้ลงนาม': effVals.signerPosition || '',
+    'คำนำหน้า': (person && person.prefix) || '',
+    'ชื่อ': (person && person.firstName) || '',
+    'นามสกุล': (person && person.lastName) || '',
+    'ชื่อ-นามสกุล': fullName,
+    'ชื่อนามสกุล': fullName,
+    'รหัส': (person && person.studentCode) || '-',
     'รหัสประจำตัว': (person && person.studentCode) || '-',
+    'วุฒิ': (person && person.qualification) || '-',
     'วุฒิการศึกษา': (person && person.qualification) || '-',
+    'ปีจบ': (person && person.graduationYear) || '-',
     'ปีที่จบ': (person && person.graduationYear) || '-',
     'สถานศึกษาเดิม': (person && person.previousSchool) || '-',
+    'โรงเรียน': (person && person.previousSchool) || '-',
     'หมายเหตุ': (person && person.note) || ''
   });
+
+  if (person && person.customData) {
+    Object.keys(person.customData).forEach((k) => {
+      map[k] = person.customData[k];
+    });
+  }
+
   if (tpl && Array.isArray(tpl.fields)) {
     tpl.fields.forEach((f) => {
       if (!(f.key in map) && f.defaultValue) map[f.key] = f.defaultValue;
-      if (f.label && !(f.label in map)) map[f.label] = vals[f.key] ?? f.defaultValue ?? '';
+      if (f.label && !(f.label in map)) map[f.label] = effVals[f.key] ?? f.defaultValue ?? '';
     });
   }
+  if (tpl && Array.isArray(tpl.tableColumns)) {
+    tpl.tableColumns.forEach((col) => {
+      if (col.label && !(col.label in map) && person) {
+        map[col.label] = person[col.key] ?? (person.customData && person.customData[col.key]) ?? '';
+      }
+    });
+  }
+
   const pass = (s) => s.replace(/\{\{([^}]+)\}\}/g, (_, k) => (map[k.trim()] !== undefined ? map[k.trim()] : ''));
   return pass(pass(String(text)));
 }
@@ -233,7 +556,8 @@ function buildAutoBodyText(tpl, vals, person) {
 }
 
 function getEffectiveParagraphs(tpl, vals, person) {
-  const source = customBodyText && customBodyText.trim().length > 0
+  // ถ้าเปิด autoBodySync ให้ดึงจาก tpl.bodyParagraphs เสมอ เพื่อให้โหมดแยกชุดละ 1 คน แทนค่าเฉพาะตัวของแต่ละคนได้ถูกต้อง
+  const source = !autoBodySync && customBodyText && customBodyText.trim().length > 0
     ? customBodyText.split(/\n\s*\n+/)
     : (tpl.bodyParagraphs || []);
   return source
@@ -241,24 +565,29 @@ function getEffectiveParagraphs(tpl, vals, person) {
     .filter((p) => p.trim().length > 0);
 }
 
+// ==========================================
+// 3. การแสดงผลกระดาษ A4 และส่งออก Word
+// ==========================================
+
 function renderGarudaHtml(sizeCm) {
   return `<img src="${GARUDA_SRC}" alt="ตราครุฑ" style="height:${sizeCm}cm; width:auto; display:block; margin:0 auto; object-fit:contain;" onerror="this.style.display='none'" />`;
 }
 
 function renderExternalPageHtml(tpl, vals, person) {
-  const docNumber = resolveTokens(vals.docNumber || '', vals, person, tpl);
-  const agencyName = resolveTokens(vals.agencyName || '', vals, person, tpl);
-  const agencyAddress = resolveTokens(vals.agencyAddress || '', vals, person, tpl);
-  const docDate = resolveTokens(vals.docDate || '', vals, person, tpl);
-  const subject = resolveTokens(vals.subject || '', vals, person, tpl);
-  const recipient = resolveTokens(vals.recipient || '', vals, person, tpl);
-  const attachments = resolveTokens(vals.attachments || '', vals, person, tpl);
-  const signerName = resolveTokens(vals.signerName || '', vals, person, tpl);
-  const signerPosition = resolveTokens(vals.signerPosition || '', vals, person, tpl);
-  const footerUnit = resolveTokens(vals.footerUnit || '', vals, person, tpl);
-  const footerPhone = resolveTokens(vals.footerPhone || '', vals, person, tpl);
-  const footerEmail = resolveTokens(vals.footerEmail || '', vals, person, tpl);
-  const paragraphs = getEffectiveParagraphs(tpl, vals, person);
+  const eff = getEffectiveValuesForPerson(vals, person);
+  const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
+  const agencyName = resolveTokens(eff.agencyName || '', eff, person, tpl);
+  const agencyAddress = resolveTokens(eff.agencyAddress || '', eff, person, tpl);
+  const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
+  const subject = resolveTokens(eff.subject || '', eff, person, tpl);
+  const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
+  const attachments = resolveTokens(eff.attachments || '', eff, person, tpl);
+  const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
+  const signerPosition = resolveTokens(eff.signerPosition || '', eff, person, tpl);
+  const footerUnit = resolveTokens(eff.footerUnit || '', eff, person, tpl);
+  const footerPhone = resolveTokens(eff.footerPhone || '', eff, person, tpl);
+  const footerEmail = resolveTokens(eff.footerEmail || '', eff, person, tpl);
+  const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
   <div class="a4-page a4-page-external">
@@ -317,14 +646,15 @@ function renderExternalPageHtml(tpl, vals, person) {
 }
 
 function renderMemoPageHtml(tpl, vals, person) {
-  const department = resolveTokens(vals.department || vals.agencyName || '', vals, person, tpl);
-  const docNumber = resolveTokens(vals.docNumber || '', vals, person, tpl);
-  const docDate = resolveTokens(vals.docDate || '', vals, person, tpl);
-  const subject = resolveTokens(vals.subject || '', vals, person, tpl);
-  const recipient = resolveTokens(vals.recipient || '', vals, person, tpl);
-  const signerName = resolveTokens(vals.signerName || '', vals, person, tpl);
-  const signerPosition = resolveTokens(vals.signerPosition || '', vals, person, tpl);
-  const paragraphs = getEffectiveParagraphs(tpl, vals, person);
+  const eff = getEffectiveValuesForPerson(vals, person);
+  const department = resolveTokens(eff.department || eff.agencyName || '', eff, person, tpl);
+  const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
+  const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
+  const subject = resolveTokens(eff.subject || '', eff, person, tpl);
+  const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
+  const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
+  const signerPosition = resolveTokens(eff.signerPosition || '', eff, person, tpl);
+  const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
   <div class="a4-page a4-page-memo">
@@ -364,13 +694,13 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
   const effectiveRows = rows.length > 0
     ? rows
-    : [{ studentCode: '', fullName: '', qualification: '', graduationYear: '', note: '' }];
+    : [{ studentCode: '', firstName: '', lastName: '', qualification: '', graduationYear: '', note: '' }];
 
   const rowsHtml = effectiveRows.map((p, idx) => `
     <tr>
       <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${idx + 1}</td>
       <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.studentCode || '-')}</td>
-      <td style="border:1px solid #111; padding:4pt 6pt;">${escapeHtml(p.fullName || '')}</td>
+      <td style="border:1px solid #111; padding:4pt 6pt;">${escapeHtml(getPersonFullName(p))}</td>
       <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.qualification || '-')}</td>
       <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.graduationYear || '-')}</td>
       <td style="border:1px solid #111; padding:4pt 6pt;">${escapeHtml(p.note || '')}</td>
@@ -478,19 +808,20 @@ async function loadGarudaDataUrl() {
 }
 
 function buildExternalWordHtml(tpl, vals, person, garudaPng) {
-  const docNumber = resolveTokens(vals.docNumber || '', vals, person, tpl);
-  const agencyName = resolveTokens(vals.agencyName || '', vals, person, tpl);
-  const agencyAddress = resolveTokens(vals.agencyAddress || '', vals, person, tpl);
-  const docDate = resolveTokens(vals.docDate || '', vals, person, tpl);
-  const subject = resolveTokens(vals.subject || '', vals, person, tpl);
-  const recipient = resolveTokens(vals.recipient || '', vals, person, tpl);
-  const attachments = resolveTokens(vals.attachments || '', vals, person, tpl);
-  const signerName = resolveTokens(vals.signerName || '', vals, person, tpl);
-  const signerPosition = resolveTokens(vals.signerPosition || '', vals, person, tpl);
-  const footerUnit = resolveTokens(vals.footerUnit || '', vals, person, tpl);
-  const footerPhone = resolveTokens(vals.footerPhone || '', vals, person, tpl);
-  const footerEmail = resolveTokens(vals.footerEmail || '', vals, person, tpl);
-  const paragraphs = getEffectiveParagraphs(tpl, vals, person);
+  const eff = getEffectiveValuesForPerson(vals, person);
+  const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
+  const agencyName = resolveTokens(eff.agencyName || '', eff, person, tpl);
+  const agencyAddress = resolveTokens(eff.agencyAddress || '', eff, person, tpl);
+  const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
+  const subject = resolveTokens(eff.subject || '', eff, person, tpl);
+  const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
+  const attachments = resolveTokens(eff.attachments || '', eff, person, tpl);
+  const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
+  const signerPosition = resolveTokens(eff.signerPosition || '', eff, person, tpl);
+  const footerUnit = resolveTokens(eff.footerUnit || '', eff, person, tpl);
+  const footerPhone = resolveTokens(eff.footerPhone || '', eff, person, tpl);
+  const footerEmail = resolveTokens(eff.footerEmail || '', eff, person, tpl);
+  const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
   <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.28; color:#111;">
@@ -539,14 +870,15 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
 }
 
 function buildMemoWordHtml(tpl, vals, person, garudaPng) {
-  const department = resolveTokens(vals.department || vals.agencyName || '', vals, person, tpl);
-  const docNumber = resolveTokens(vals.docNumber || '', vals, person, tpl);
-  const docDate = resolveTokens(vals.docDate || '', vals, person, tpl);
-  const subject = resolveTokens(vals.subject || '', vals, person, tpl);
-  const recipient = resolveTokens(vals.recipient || '', vals, person, tpl);
-  const signerName = resolveTokens(vals.signerName || '', vals, person, tpl);
-  const signerPosition = resolveTokens(vals.signerPosition || '', vals, person, tpl);
-  const paragraphs = getEffectiveParagraphs(tpl, vals, person);
+  const eff = getEffectiveValuesForPerson(vals, person);
+  const department = resolveTokens(eff.department || eff.agencyName || '', eff, person, tpl);
+  const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
+  const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
+  const subject = resolveTokens(eff.subject || '', eff, person, tpl);
+  const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
+  const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
+  const signerPosition = resolveTokens(eff.signerPosition || '', eff, person, tpl);
+  const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
   <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.3; color:#111;">
@@ -585,13 +917,13 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
   const effectiveRows = rows.length > 0
     ? rows
-    : [{ studentCode: '', fullName: '', qualification: '', graduationYear: '', note: '' }];
+    : [{ studentCode: '', firstName: '', lastName: '', qualification: '', graduationYear: '', note: '' }];
 
   const rowsHtml = effectiveRows.map((p, idx) => `
     <tr>
       <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${idx + 1}</td>
       <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.studentCode || '-')}</td>
-      <td style="border:1pt solid #111; padding:4pt 6pt;">${escapeHtml(p.fullName || '')}</td>
+      <td style="border:1pt solid #111; padding:4pt 6pt;">${escapeHtml(getPersonFullName(p))}</td>
       <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.qualification || '-')}</td>
       <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.graduationYear || '-')}</td>
       <td style="border:1pt solid #111; padding:4pt 6pt;">${escapeHtml(p.note || '')}</td>
@@ -697,6 +1029,648 @@ xmlns="http://www.w3.org/TR/REC-html40">
   URL.revokeObjectURL(url);
 }
 
+// ==========================================
+// 4. ระบบตาราง Excel & นำเข้า/ส่งออก (.xlsx / .csv / Paste)
+// ==========================================
+
+function createEmptyRow() {
+  return {
+    prefix: '',
+    firstName: '',
+    lastName: '',
+    recipient: '',
+    subject: '',
+    studentCode: '',
+    qualification: '',
+    graduationYear: '',
+    previousSchool: '',
+    note: '',
+    customData: {}
+  };
+}
+
+function getActiveTableColumns() {
+  const tpl = getActiveTemplate();
+  return (tpl && Array.isArray(tpl.tableColumns) && tpl.tableColumns.length > 0)
+    ? tpl.tableColumns
+    : MASTER_COLUMNS;
+}
+
+function getRowCellValue(row, colKey) {
+  if (!row) return '';
+  if (colKey in row && row[colKey] !== undefined) return row[colKey];
+  if (row.customData && row.customData[colKey] !== undefined) return row.customData[colKey];
+  return '';
+}
+
+function setRowCellValue(row, colKey, val) {
+  const stdKeys = ['prefix', 'firstName', 'lastName', 'recipient', 'subject', 'studentCode', 'qualification', 'graduationYear', 'previousSchool', 'note'];
+  if (stdKeys.includes(colKey)) {
+    row[colKey] = val;
+  } else {
+    if (!row.customData) row.customData = {};
+    row.customData[colKey] = val;
+  }
+}
+
+function renderSingleExcelTable(headEl, bodyEl, isCompact) {
+  const cols = getActiveTableColumns();
+  headEl.innerHTML = `
+    <tr>
+      <th class="border border-slate-300 px-2 py-1.5 text-center w-9 bg-slate-100">#</th>
+      ${cols.map((c) => `<th class="border border-slate-300 px-2 py-1.5 text-left font-semibold whitespace-nowrap bg-slate-100">${escapeHtml(c.label)}</th>`).join('')}
+      <th class="border border-slate-300 px-2 py-1.5 text-center w-12 bg-slate-100">ลบ</th>
+    </tr>
+  `;
+
+  if (peopleList.length === 0) {
+    peopleList.push(createEmptyRow());
+  }
+
+  bodyEl.innerHTML = peopleList.map((row, rowIdx) => `
+    <tr class="hover:bg-blue-50/40">
+      <td class="border border-slate-200 px-2 py-1 text-center text-slate-500 font-mono bg-slate-50/60">${rowIdx + 1}</td>
+      ${cols.map((col) => `
+        <td class="border border-slate-200 p-0">
+          <input
+            type="text"
+            data-row-idx="${rowIdx}"
+            data-col-key="${escapeHtml(col.key)}"
+            value="${escapeHtml(getRowCellValue(row, col.key))}"
+            placeholder="${isCompact ? '' : escapeHtml(col.label)}"
+          />
+        </td>
+      `).join('')}
+      <td class="border border-slate-200 px-1 py-1 text-center">
+        <button type="button" data-remove-row="${rowIdx}" class="text-rose-600 hover:text-rose-800 font-bold px-1.5 cursor-pointer" title="ลบแถว">&times;</button>
+      </td>
+    </tr>
+  `).join('');
+
+  bodyEl.querySelectorAll('input[data-row-idx]').forEach((input) => {
+    input.addEventListener('input', (e) => {
+      const rIdx = parseInt(e.target.getAttribute('data-row-idx'), 10);
+      const cKey = e.target.getAttribute('data-col-key');
+      if (!peopleList[rIdx]) return;
+      setRowCellValue(peopleList[rIdx], cKey, e.target.value);
+
+      // ซิงค์ค่ากับตารางอีกฝั่ง (ระหว่าง sidebar กับ modal)
+      const otherBodyId = bodyEl.id === 'inlineExcelBody' ? 'fullExcelBody' : 'inlineExcelBody';
+      const otherInput = document.querySelector(`#${otherBodyId} input[data-row-idx="${rIdx}"][data-col-key="${CSS.escape(cKey)}"]`);
+      if (otherInput && otherInput.value !== e.target.value) {
+        otherInput.value = e.target.value;
+      }
+
+      onPeopleListChanged(false);
+    });
+  });
+
+  bodyEl.querySelectorAll('button[data-remove-row]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rIdx = parseInt(btn.getAttribute('data-remove-row'), 10);
+      if (peopleList.length <= 1) {
+        peopleList = [createEmptyRow()];
+      } else {
+        peopleList.splice(rIdx, 1);
+      }
+      renderExcelTables();
+      onPeopleListChanged(true);
+    });
+  });
+}
+
+function renderExcelTables() {
+  renderSingleExcelTable(document.getElementById('inlineExcelHead'), document.getElementById('inlineExcelBody'), true);
+  renderSingleExcelTable(document.getElementById('fullExcelHead'), document.getElementById('fullExcelBody'), false);
+  updatePeopleSummary();
+}
+
+function updatePeopleSummary() {
+  const validCount = peopleList.filter((r) => getPersonFullName(r) || r.studentCode || r.recipient).length;
+  document.getElementById('peopleSummary').textContent = `${validCount} รายชื่อ (จาก ${peopleList.length} แถว)`;
+  const modalCount = document.getElementById('excelModalRowCount');
+  if (modalCount) {
+    modalCount.textContent = `รวมทั้งหมด ${peopleList.length} แถว · พร้อมใช้งาน ${validCount} รายชื่อ`;
+  }
+}
+
+function onPeopleListChanged(rerenderTables = false) {
+  if (rerenderTables) renderExcelTables();
+  else updatePeopleSummary();
+
+  if (autoBodySync) {
+    customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
+    document.getElementById('customBodyTextarea').value = customBodyText;
+  }
+  renderPreview();
+}
+
+// จับคู่หัวตาราง Excel หลากหลายชื่อให้เข้ากับคอลัมน์ในระบบอัตโนมัติ
+function mapExcelRowToPerson(rawRow, cols) {
+  const row = createEmptyRow();
+  const normalizedKeys = {};
+  Object.keys(rawRow || {}).forEach((k) => {
+    normalizedKeys[k.trim().toLowerCase()] = rawRow[k];
+  });
+
+  const findVal = (aliases) => {
+    for (const alias of aliases) {
+      const val = normalizedKeys[alias.toLowerCase()];
+      if (val !== undefined && String(val).trim() !== '') return String(val).trim();
+    }
+    return '';
+  };
+
+  row.prefix = findVal(['คำนำหน้า', 'prefix', 'title']);
+  row.firstName = findVal(['ชื่อ', 'firstname', 'first_name', 'name']);
+  row.lastName = findVal(['นามสกุล', 'สกุล', 'lastname', 'last_name', 'surname']);
+  row.recipient = findVal(['เรียนใคร', 'เรียน', 'ผู้รับ', 'เรียน (ผู้รับ)', 'recipient', 'to']);
+  row.subject = findVal(['เรื่อง', 'subject']);
+  row.studentCode = findVal(['รหัส', 'รหัสประจำตัว', 'รหัสนักศึกษา', 'studentcode', 'code', 'id']);
+  row.qualification = findVal(['วุฒิ', 'วุฒิการศึกษา', 'ระดับชั้น', 'qualification', 'degree']);
+  row.graduationYear = findVal(['ปีจบ', 'ปีที่จบ', 'graduationyear', 'year']);
+  row.previousSchool = findVal(['สถานศึกษาเดิม', 'สถานศึกษา', 'โรงเรียน', 'previousschool', 'school']);
+  row.note = findVal(['หมายเหตุ', 'note', 'remark']);
+
+  // ถ้านำเข้าคอลัมน์รวม "ชื่อ-นามสกุล" มา ให้แยกให้อัตโนมัติถ้ายังไม่มีชื่อ/นามสกุล
+  const combinedName = findVal(['ชื่อ-นามสกุล', 'ชื่อ - นามสกุล', 'ชื่อ – นามสกุล', 'ชื่อนามสกุล', 'fullname']);
+  if (combinedName && !row.firstName && !row.lastName) {
+    const parts = combinedName.split(/\s+/).filter(Boolean);
+    if (parts.length >= 3) {
+      row.prefix = row.prefix || parts[0];
+      row.firstName = parts[1];
+      row.lastName = parts.slice(2).join(' ');
+    } else if (parts.length === 2) {
+      row.firstName = parts[0];
+      row.lastName = parts[1];
+    } else {
+      row.firstName = combinedName;
+    }
+  }
+
+  // เก็บคอลัมน์พิเศษที่แอดมินเพิ่มเองตามแบบฟอร์ม
+  cols.forEach((col) => {
+    if (!(col.key in row)) {
+      const val = findVal([col.label, col.key]);
+      if (val) row.customData[col.key] = val;
+    }
+  });
+
+  return row;
+}
+
+function handleExcelFileUpload(file) {
+  if (!file) return;
+  if (typeof XLSX === 'undefined') {
+    alert('ไม่พบไลบรารีอ่านไฟล์ Excel (กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต)');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+      if (!rawRows || rawRows.length === 0) {
+        alert('ไม่พบข้อมูลแถวในไฟล์ Excel นี้');
+        return;
+      }
+
+      const cols = getActiveTableColumns();
+      const imported = rawRows
+        .map((r) => mapExcelRowToPerson(r, cols))
+        .filter((p) => getPersonFullName(p) || p.studentCode || p.recipient || p.subject);
+
+      if (imported.length === 0) {
+        alert('ไม่พบข้อมูลที่นำเข้าได้ กรุณาตรวจสอบหัวตารางในไฟล์ Excel');
+        return;
+      }
+
+      peopleList = imported;
+      renderExcelTables();
+      onPeopleListChanged(false);
+      alert(`นำเข้าข้อมูลจาก Excel สำเร็จ ${imported.length} รายชื่อ`);
+    } catch (err) {
+      alert('ไม่สามารถอ่านไฟล์ Excel ได้: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function downloadExcelTemplate() {
+  if (typeof XLSX === 'undefined') {
+    alert('ไม่พบไลบรารี Excel');
+    return;
+  }
+  const cols = getActiveTableColumns();
+  const sampleRow = {};
+  cols.forEach((col) => {
+    if (col.key === 'prefix') sampleRow[col.label] = 'เด็กหญิง';
+    else if (col.key === 'firstName') sampleRow[col.label] = 'ณัฐมน';
+    else if (col.key === 'lastName') sampleRow[col.label] = 'ขันธสิทธิ์';
+    else if (col.key === 'recipient') sampleRow[col.label] = 'ผู้อำนวยการโรงเรียนวันครู2502';
+    else if (col.key === 'subject') sampleRow[col.label] = fieldValues.subject || 'ขอความอนุเคราะห์ตรวจสอบวุฒิการศึกษา';
+    else if (col.key === 'studentCode') sampleRow[col.label] = '9318';
+    else if (col.key === 'qualification') sampleRow[col.label] = 'ประถมศึกษา';
+    else if (col.key === 'graduationYear') sampleRow[col.label] = '2567';
+    else if (col.key === 'previousSchool') sampleRow[col.label] = 'โรงเรียนวันครู2502';
+    else sampleRow[col.label] = '';
+  });
+
+  const ws = XLSX.utils.json_to_sheet([sampleRow]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อ');
+  const tpl = getActiveTemplate();
+  const safeName = (tpl?.shortName || 'template').replace(/[^\w\u0E00-\u0E7F-]+/g, '_');
+  XLSX.writeFile(wb, `แบบฟอร์มนำเข้า_${safeName}.xlsx`);
+}
+
+function exportCurrentTableToExcel() {
+  if (typeof XLSX === 'undefined') return;
+  const cols = getActiveTableColumns();
+  const rows = peopleList.map((row) => {
+    const obj = {};
+    cols.forEach((col) => {
+      obj[col.label] = getRowCellValue(row, col.key);
+    });
+    return obj;
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อ');
+  XLSX.writeFile(wb, `รายชื่อเอกสาร_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+function openPasteModal() {
+  const cols = getActiveTableColumns();
+  document.getElementById('pasteColumnHint').textContent = cols.map((c) => c.label).join('  |  ');
+  document.getElementById('pasteRawTextarea').value = '';
+  const m = document.getElementById('pasteModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+function closePasteModal() {
+  const m = document.getElementById('pasteModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+function confirmPasteData() {
+  const raw = document.getElementById('pasteRawTextarea').value;
+  const replaceAll = document.getElementById('pasteReplaceChk').checked;
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) {
+    closePasteModal();
+    return;
+  }
+
+  const cols = getActiveTableColumns();
+  const newRows = lines.map((line) => {
+    const delimiter = line.includes('\t') ? '\t' : '|';
+    const cells = line.split(delimiter).map((c) => c.trim());
+    const row = createEmptyRow();
+    cols.forEach((col, idx) => {
+      if (cells[idx] !== undefined) {
+        setRowCellValue(row, col.key, cells[idx]);
+      }
+    });
+    return row;
+  });
+
+  if (replaceAll) {
+    peopleList = newRows;
+  } else {
+    // ถ้าแถวแรกเดิมยังว่างอยู่ ให้แทนที่ก่อนต่อท้าย
+    if (peopleList.length === 1 && !getPersonFullName(peopleList[0]) && !peopleList[0].studentCode) {
+      peopleList = newRows;
+    } else {
+      peopleList = peopleList.concat(newRows);
+    }
+  }
+  renderExcelTables();
+  onPeopleListChanged(false);
+  closePasteModal();
+}
+
+// ==========================================
+// 5. ระบบ Admin Designer (เพิ่ม/ลดปุ่มหน้าเว็บ, หัวเว็บ, คอลัมน์ตาราง)
+// ==========================================
+
+const BUTTON_COLOR_CLASSES = {
+  blue: 'bg-blue-600 hover:bg-blue-700 text-white',
+  emerald: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+  amber: 'bg-amber-500 hover:bg-amber-600 text-slate-950',
+  slate: 'bg-slate-800 hover:bg-slate-700 text-white',
+  rose: 'bg-rose-600 hover:bg-rose-700 text-white',
+  violet: 'bg-violet-600 hover:bg-violet-700 text-white'
+};
+
+function applySiteConfigToUI() {
+  document.getElementById('siteTitleText').textContent = siteConfig.siteTitle || DEFAULT_SITE_CONFIG.siteTitle;
+  document.getElementById('siteSubtitleText').textContent = siteConfig.siteSubtitle || DEFAULT_SITE_CONFIG.siteSubtitle;
+
+  const bannerBar = document.getElementById('siteBannerBar');
+  const bannerText = document.getElementById('siteBannerText');
+  if (siteConfig.bannerText && siteConfig.bannerText.trim()) {
+    bannerText.textContent = '📢 ' + siteConfig.bannerText.trim();
+    bannerBar.classList.remove('hidden');
+  } else {
+    bannerBar.classList.add('hidden');
+  }
+
+  renderCustomButtonsBar();
+}
+
+function executeCustomButtonAction(btnCfg) {
+  switch (btnCfg.actionType) {
+    case 'select_template':
+      if (btnCfg.targetValue && templates.some((t) => t.id === btnCfg.targetValue)) {
+        document.getElementById('templateSelect').value = btnCfg.targetValue;
+        selectTemplate(btnCfg.targetValue);
+      } else {
+        alert('ไม่พบแบบฟอร์มเป้าหมายที่ผูกไว้กับปุ่มนี้');
+      }
+      break;
+    case 'open_excel':
+      openExcelModal();
+      break;
+    case 'import_excel':
+      document.getElementById('excelFileInput').click();
+      break;
+    case 'download_excel_tpl':
+      downloadExcelTemplate();
+      break;
+    case 'export_word':
+      exportToWord();
+      break;
+    case 'print_pdf':
+      window.print();
+      break;
+    case 'open_url':
+      if (btnCfg.targetValue) {
+        window.open(btnCfg.targetValue, '_blank', 'noopener,noreferrer');
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function renderCustomButtonsBar() {
+  const bar = document.getElementById('customButtonsBar');
+  const buttons = (siteConfig.buttons || []).filter((b) => b.visible !== false);
+
+  if (buttons.length === 0) {
+    bar.innerHTML = '<span class="text-xs text-slate-400">ยังไม่มีปุ่มลัด</span>';
+    return;
+  }
+
+  bar.innerHTML = '';
+  buttons.forEach((btnCfg) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'inline-flex items-center gap-1';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const colorCls = BUTTON_COLOR_CLASSES[btnCfg.color] || BUTTON_COLOR_CLASSES.blue;
+    btn.className = `px-3 py-1.5 text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition ${colorCls}`;
+    btn.textContent = btnCfg.label;
+    btn.addEventListener('click', () => executeCustomButtonAction(btnCfg));
+    wrap.appendChild(btn);
+
+    if (isAdminMode) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'text-[11px] bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold px-1.5 py-1 rounded cursor-pointer';
+      delBtn.title = 'ลบปุ่มนี้';
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', () => {
+        if (!confirm(`ลบปุ่ม "${btnCfg.label}" ใช่หรือไม่?`)) return;
+        siteConfig.buttons = (siteConfig.buttons || []).filter((b) => b.id !== btnCfg.id);
+        saveSiteConfig(true);
+        renderAdminDesignerData();
+      });
+      wrap.appendChild(delBtn);
+    }
+
+    bar.appendChild(wrap);
+  });
+}
+
+function updateAdminModeUI() {
+  const toggleBtn = document.getElementById('adminToggleBtn');
+  const designerBtn = document.getElementById('openAdminDesignerBtn');
+  const quickAddBtn = document.getElementById('quickAddButtonBtn');
+
+  if (isAdminMode) {
+    toggleBtn.textContent = '🔓 ออกจากโหมดแอดมิน';
+    toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-emerald-500 text-slate-950 rounded-lg cursor-pointer';
+    designerBtn.classList.remove('hidden');
+    quickAddBtn.classList.remove('hidden');
+  } else {
+    toggleBtn.textContent = '🔒 โหมดแอดมิน';
+    toggleBtn.className = 'px-3 py-1.5 text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 rounded-lg cursor-pointer';
+    designerBtn.classList.add('hidden');
+    quickAddBtn.classList.add('hidden');
+  }
+  renderCustomButtonsBar();
+}
+
+function renderAdminDesignerData() {
+  // 1. รายการปุ่มในหน้าเว็บ
+  const listEl = document.getElementById('adminButtonsList');
+  const buttons = siteConfig.buttons || [];
+  if (buttons.length === 0) {
+    listEl.innerHTML = '<div class="p-3 text-slate-400 text-center">ยังไม่มีปุ่มในระบบ</div>';
+  } else {
+    listEl.innerHTML = buttons.map((b, idx) => `
+      <div class="p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${BUTTON_COLOR_CLASSES[b.color] || BUTTON_COLOR_CLASSES.blue}">${escapeHtml(b.label)}</span>
+          <span class="text-[11px] text-slate-500">(${escapeHtml(b.actionType)}${b.targetValue ? `: ${escapeHtml(b.targetValue)}` : ''})</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-btn-up="${idx}" class="px-2 py-1 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" data-btn-down="${idx}" class="px-2 py-1 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer" ${idx === buttons.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" data-btn-edit="${escapeHtml(b.id)}" class="px-2 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 cursor-pointer">แก้ไข</button>
+          <button type="button" data-btn-del="${escapeHtml(b.id)}" class="px-2 py-1 bg-rose-50 text-rose-700 rounded hover:bg-rose-100 cursor-pointer">ลบ</button>
+        </div>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('[data-btn-up]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const i = parseInt(el.getAttribute('data-btn-up'), 10);
+        if (i > 0) {
+          [siteConfig.buttons[i - 1], siteConfig.buttons[i]] = [siteConfig.buttons[i], siteConfig.buttons[i - 1]];
+          saveSiteConfig(true);
+          renderAdminDesignerData();
+        }
+      });
+    });
+
+    listEl.querySelectorAll('[data-btn-down]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const i = parseInt(el.getAttribute('data-btn-down'), 10);
+        if (i < siteConfig.buttons.length - 1) {
+          [siteConfig.buttons[i + 1], siteConfig.buttons[i]] = [siteConfig.buttons[i], siteConfig.buttons[i + 1]];
+          saveSiteConfig(true);
+          renderAdminDesignerData();
+        }
+      });
+    });
+
+    listEl.querySelectorAll('[data-btn-edit]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.getAttribute('data-btn-edit');
+        const b = siteConfig.buttons.find((x) => x.id === id);
+        if (!b) return;
+        document.getElementById('editBtnId').value = b.id;
+        document.getElementById('btnLabelInput').value = b.label;
+        document.getElementById('btnActionTypeInput').value = b.actionType;
+        document.getElementById('btnTargetInput').value = b.targetValue || '';
+        document.getElementById('btnColorInput').value = b.color || 'blue';
+        syncTargetSelectVisibility();
+      });
+    });
+
+    listEl.querySelectorAll('[data-btn-del]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.getAttribute('data-btn-del');
+        siteConfig.buttons = siteConfig.buttons.filter((x) => x.id !== id);
+        saveSiteConfig(true);
+        renderAdminDesignerData();
+      });
+    });
+  }
+
+  // Dropdown เลือกฟอร์มเป้าหมายสำหรับปุ่ม
+  const tplSel = document.getElementById('btnTargetTplSelect');
+  tplSel.innerHTML = templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.shortName || t.name)}</option>`).join('');
+  syncTargetSelectVisibility();
+
+  // 2. ข้อมูลหัวเว็บ
+  document.getElementById('cfgSiteTitle').value = siteConfig.siteTitle || '';
+  document.getElementById('cfgSiteSubtitle').value = siteConfig.siteSubtitle || '';
+  document.getElementById('cfgSiteBanner').value = siteConfig.bannerText || '';
+  document.getElementById('cfgAdminPassword').value = siteConfig.adminPassword || 'admin1234';
+
+  // 3. คอลัมน์ตารางของเอกสารที่ใช้งานอยู่
+  renderAdminColumnsSection();
+
+  // 4. Firebase config
+  const cfg = getActiveFirebaseConfig();
+  document.getElementById('firebaseConfigInput').value = cfg ? JSON.stringify(cfg, null, 2) : '';
+  updateSyncBadge(Boolean(firestoreDb));
+}
+
+function syncTargetSelectVisibility() {
+  const actionType = document.getElementById('btnActionTypeInput').value;
+  const tplSel = document.getElementById('btnTargetTplSelect');
+  const txtInput = document.getElementById('btnTargetInput');
+  if (actionType === 'select_template') {
+    tplSel.classList.remove('hidden');
+    txtInput.classList.add('hidden');
+    if (txtInput.value && templates.some((t) => t.id === txtInput.value)) {
+      tplSel.value = txtInput.value;
+    }
+  } else if (actionType === 'open_url') {
+    tplSel.classList.add('hidden');
+    txtInput.classList.remove('hidden');
+    txtInput.placeholder = 'https://...';
+  } else {
+    tplSel.classList.add('hidden');
+    txtInput.classList.add('hidden');
+  }
+}
+
+function renderAdminColumnsSection() {
+  const tpl = getActiveTemplate();
+  if (!tpl) return;
+  document.getElementById('adminColTplName').textContent = tpl.shortName || tpl.name;
+
+  const activeCols = getActiveTableColumns();
+  const activeMap = new Map(activeCols.map((c) => [c.key, c]));
+
+  // รวมคอลัมน์มาตรฐาน + คอลัมน์พิเศษที่มีในเทมเพลตนี้
+  const allPossible = [...MASTER_COLUMNS];
+  activeCols.forEach((c) => {
+    if (!allPossible.some((m) => m.key === c.key)) {
+      allPossible.push(c);
+    }
+  });
+
+  const container = document.getElementById('adminColumnsList');
+  container.innerHTML = allPossible.map((col) => {
+    const checked = activeMap.has(col.key);
+    return `
+      <label class="flex items-center gap-2 p-2 border rounded-lg cursor-pointer ${checked ? 'bg-blue-50 border-blue-300 text-blue-950 font-medium' : 'bg-white border-slate-200 text-slate-600'}">
+        <input type="checkbox" data-col-toggle="${escapeHtml(col.key)}" data-col-label="${escapeHtml(col.label)}" ${checked ? 'checked' : ''} />
+        <span class="truncate">${escapeHtml(col.label)} <span class="text-[10px] text-slate-400">(${escapeHtml(col.key)})</span></span>
+      </label>
+    `;
+  }).join('');
+
+  container.querySelectorAll('input[data-col-toggle]').forEach((chk) => {
+    chk.addEventListener('change', () => {
+      const key = chk.getAttribute('data-col-toggle');
+      const label = chk.getAttribute('data-col-label');
+      if (!Array.isArray(tpl.tableColumns)) tpl.tableColumns = [];
+      if (chk.checked) {
+        if (!tpl.tableColumns.some((c) => c.key === key)) {
+          tpl.tableColumns.push({ key, label });
+        }
+      } else {
+        if (tpl.tableColumns.length <= 1) {
+          alert('ต้องมีอย่างน้อย 1 คอลัมน์ในตาราง');
+          chk.checked = true;
+          return;
+        }
+        tpl.tableColumns = tpl.tableColumns.filter((c) => c.key !== key);
+      }
+      saveTemplates(true);
+      renderExcelTables();
+      renderAdminColumnsSection();
+    });
+  });
+}
+
+function openAdminDesignerModal() {
+  renderAdminDesignerData();
+  const m = document.getElementById('adminDesignerModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+function closeAdminDesignerModal() {
+  const m = document.getElementById('adminDesignerModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+function openExcelModal() {
+  const tpl = getActiveTemplate();
+  document.getElementById('excelModalTplName').textContent = tpl ? (tpl.shortName || tpl.name) : '';
+  renderExcelTables();
+  const m = document.getElementById('excelModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+function closeExcelModal() {
+  const m = document.getElementById('excelModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+// ==========================================
+// 6. การเลือกแบบฟอร์ม & จัดการ Template
+// ==========================================
+
 function renderTemplateDropdown() {
   const select = document.getElementById('templateSelect');
   select.innerHTML = templates.map((t) => `
@@ -746,6 +1720,7 @@ function selectTemplate(tplId) {
   activeTemplateId = tplId;
   const tpl = getActiveTemplate();
   if (!tpl) return;
+  ensureTemplateColumns(tpl);
   fieldValues = {};
   (tpl.fields || []).forEach((f) => {
     fieldValues[f.key] = f.defaultValue || '';
@@ -761,6 +1736,7 @@ function selectTemplate(tplId) {
   document.getElementById('customBodyTextarea').value = customBodyText;
 
   renderDynamicFields();
+  renderExcelTables();
   renderPreview();
 }
 
@@ -792,7 +1768,7 @@ function renderManageList() {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-del-id');
       templates = templates.filter((t) => t.id !== id);
-      saveTemplates();
+      saveTemplates(true);
       renderTemplateDropdown();
       renderManageList();
       if (activeTemplateId === id && templates[0]) {
@@ -822,36 +1798,68 @@ function applyZoom(val) {
   document.getElementById('zoomLabel').textContent = `${Math.round(val * 100)}%`;
 }
 
+// ==========================================
+// 7. เริ่มต้นทำงาน (DOMContentLoaded)
+// ==========================================
+
 document.addEventListener('DOMContentLoaded', () => {
-  loadTemplates();
+  loadLocalState();
+  applySiteConfigToUI();
   renderTemplateDropdown();
-
-  const initialPeopleText = '9318|เด็กหญิง ณัฐมน ขันธสิทธิ์|ประถมศึกษา|2567|โรงเรียนวันครู2502';
-  const peopleEl = document.getElementById('peopleInput');
-  peopleEl.value = initialPeopleText;
-  peopleList = parsePeople(initialPeopleText);
-  document.getElementById('peopleSummary').textContent = `ตรวจพบ ${peopleList.length} รายชื่อ`;
-
   selectTemplate(templates[0].id);
+  initCloudSync();
 
   const initialZoom = window.innerWidth < 768 ? 0.5 : 0.78;
   document.getElementById('zoomRange').value = String(initialZoom);
   applyZoom(initialZoom);
 
+  // เปลี่ยนแบบฟอร์ม
   document.getElementById('templateSelect').addEventListener('change', (e) => {
     selectTemplate(e.target.value);
   });
 
-  peopleEl.addEventListener('input', (e) => {
-    peopleList = parsePeople(e.target.value);
-    document.getElementById('peopleSummary').textContent = `ตรวจพบ ${peopleList.length} รายชื่อ`;
-    if (autoBodySync) {
-      customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
-      document.getElementById('customBodyTextarea').value = customBodyText;
-    }
-    renderPreview();
+  // ควบคุมตาราง Excel (ทั้ง Sidebar และ Modal)
+  document.getElementById('excelFileInput').addEventListener('change', (e) => {
+    handleExcelFileUpload(e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('modalExcelFileInput').addEventListener('change', (e) => {
+    handleExcelFileUpload(e.target.files[0]);
+    e.target.value = '';
   });
 
+  document.getElementById('downloadExcelTplBtn').addEventListener('click', downloadExcelTemplate);
+  document.getElementById('modalDownloadTplBtn').addEventListener('click', downloadExcelTemplate);
+  document.getElementById('exportCurrentExcelBtn').addEventListener('click', exportCurrentTableToExcel);
+  document.getElementById('modalExportExcelBtn').addEventListener('click', exportCurrentTableToExcel);
+
+  const addNewRowAction = () => {
+    peopleList.push(createEmptyRow());
+    renderExcelTables();
+    onPeopleListChanged(false);
+  };
+  document.getElementById('addRowQuickBtn').addEventListener('click', addNewRowAction);
+  document.getElementById('modalAddRowBtn').addEventListener('click', addNewRowAction);
+
+  document.getElementById('modalClearRowsBtn').addEventListener('click', () => {
+    if (!confirm('ล้างข้อมูลในตารางทั้งหมดใช่หรือไม่?')) return;
+    peopleList = [createEmptyRow()];
+    renderExcelTables();
+    onPeopleListChanged(false);
+  });
+
+  document.getElementById('openExcelModalBtn').addEventListener('click', openExcelModal);
+  document.getElementById('closeExcelModalBtn').addEventListener('click', closeExcelModal);
+  document.getElementById('doneExcelModalBtn').addEventListener('click', closeExcelModal);
+
+  // Modal วางข้อมูลจาก Excel
+  document.getElementById('pasteExcelQuickBtn').addEventListener('click', openPasteModal);
+  document.getElementById('modalPasteBtn').addEventListener('click', openPasteModal);
+  document.getElementById('closePasteModalBtn').addEventListener('click', closePasteModal);
+  document.getElementById('cancelPasteBtn').addEventListener('click', closePasteModal);
+  document.getElementById('confirmPasteBtn').addEventListener('click', confirmPasteData);
+
+  // โหมดพิมพ์ & ออปชันเอกสาร
   document.querySelectorAll('input[name="printMode"]').forEach((radio) => {
     radio.addEventListener('change', (e) => {
       printMode = e.target.value;
@@ -902,6 +1910,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('openManageBtn').addEventListener('click', openModal);
   document.getElementById('closeManageModalBtn').addEventListener('click', closeModal);
 
+  // จัดการแบบฟอร์ม JSON
   document.getElementById('importJsonInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -917,7 +1926,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const map = new Map(templates.map((t) => [t.id, t]));
         imported.forEach((t) => map.set(t.id, t));
         templates = Array.from(map.values());
-        saveTemplates();
+        saveTemplates(true);
         renderTemplateDropdown();
         renderManageList();
         selectTemplate(imported[0].id);
@@ -944,9 +1953,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('resetDefaultBtn').addEventListener('click', () => {
-    if (!confirm('ต้องการรีเซ็ตกลับไปใช้เฉพาะแบบฟอร์ม 2 หน้าเริ่มต้นใช่หรือไม่?')) return;
-    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES));
-    saveTemplates();
+    if (!confirm('ต้องการรีเซ็ตกลับไปใช้แบบฟอร์มเริ่มต้นใช่หรือไม่?')) return;
+    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateColumns);
+    saveTemplates(true);
     renderTemplateDropdown();
     renderManageList();
     selectTemplate(templates[0].id);
@@ -969,12 +1978,168 @@ document.addEventListener('DOMContentLoaded', () => {
       bodyTemplate: bodyRaw
     });
     templates.push(newTpl);
-    saveTemplates();
+    saveTemplates(true);
     renderTemplateDropdown();
     renderManageList();
     selectTemplate(newTpl.id);
     document.getElementById('newTplName').value = '';
     document.getElementById('newTplSubject').value = '';
     document.getElementById('newTplBody').value = '';
+  });
+
+  // ==========================================
+  // ระบบล็อกอินและออกแบบหน้าเว็บของแอดมิน
+  // ==========================================
+  const loginModal = document.getElementById('adminLoginModal');
+  const closeLoginModal = () => {
+    loginModal.classList.add('hidden');
+    loginModal.classList.remove('flex');
+    document.getElementById('adminPasswordInput').value = '';
+  };
+
+  document.getElementById('adminToggleBtn').addEventListener('click', () => {
+    if (isAdminMode) {
+      isAdminMode = false;
+      updateAdminModeUI();
+      return;
+    }
+    loginModal.classList.remove('hidden');
+    loginModal.classList.add('flex');
+    document.getElementById('adminPasswordInput').focus();
+  });
+
+  document.getElementById('closeAdminLoginBtn').addEventListener('click', closeLoginModal);
+  document.getElementById('cancelAdminLoginBtn').addEventListener('click', closeLoginModal);
+
+  const attemptAdminLogin = () => {
+    const pwd = document.getElementById('adminPasswordInput').value;
+    const expected = siteConfig.adminPassword || 'admin1234';
+    if (pwd === expected) {
+      isAdminMode = true;
+      closeLoginModal();
+      updateAdminModeUI();
+    } else {
+      alert('รหัสผ่านแอดมินไม่ถูกต้อง');
+    }
+  };
+  document.getElementById('confirmAdminLoginBtn').addEventListener('click', attemptAdminLogin);
+  document.getElementById('adminPasswordInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') attemptAdminLogin();
+  });
+
+  document.getElementById('openAdminDesignerBtn').addEventListener('click', openAdminDesignerModal);
+  document.getElementById('quickAddButtonBtn').addEventListener('click', openAdminDesignerModal);
+  document.getElementById('closeAdminDesignerBtn').addEventListener('click', closeAdminDesignerModal);
+
+  document.getElementById('btnActionTypeInput').addEventListener('change', syncTargetSelectVisibility);
+
+  document.getElementById('resetBtnFormBtn').addEventListener('click', () => {
+    document.getElementById('editBtnId').value = '';
+    document.getElementById('btnLabelInput').value = '';
+    document.getElementById('btnTargetInput').value = '';
+  });
+
+  document.getElementById('saveButtonConfigBtn').addEventListener('click', () => {
+    const editId = document.getElementById('editBtnId').value;
+    const label = document.getElementById('btnLabelInput').value.trim();
+    const actionType = document.getElementById('btnActionTypeInput').value;
+    const color = document.getElementById('btnColorInput').value;
+    let targetValue = '';
+    if (actionType === 'select_template') {
+      targetValue = document.getElementById('btnTargetTplSelect').value;
+    } else if (actionType === 'open_url') {
+      targetValue = document.getElementById('btnTargetInput').value.trim();
+    }
+
+    if (!label) {
+      alert('กรุณากรอกชื่อปุ่ม');
+      return;
+    }
+
+    if (!Array.isArray(siteConfig.buttons)) siteConfig.buttons = [];
+    if (editId) {
+      const idx = siteConfig.buttons.findIndex((b) => b.id === editId);
+      if (idx >= 0) {
+        siteConfig.buttons[idx] = { id: editId, label, actionType, targetValue, color, visible: true };
+      }
+    } else {
+      siteConfig.buttons.push({
+        id: `btn_${Date.now()}`,
+        label,
+        actionType,
+        targetValue,
+        color,
+        visible: true
+      });
+    }
+
+    saveSiteConfig(true);
+    renderAdminDesignerData();
+    document.getElementById('editBtnId').value = '';
+    document.getElementById('btnLabelInput').value = '';
+    document.getElementById('btnTargetInput').value = '';
+  });
+
+  document.getElementById('saveSiteAppearanceBtn').addEventListener('click', () => {
+    siteConfig.siteTitle = document.getElementById('cfgSiteTitle').value.trim() || DEFAULT_SITE_CONFIG.siteTitle;
+    siteConfig.siteSubtitle = document.getElementById('cfgSiteSubtitle').value.trim();
+    siteConfig.bannerText = document.getElementById('cfgSiteBanner').value.trim();
+    const newPwd = document.getElementById('cfgAdminPassword').value.trim();
+    if (newPwd) siteConfig.adminPassword = newPwd;
+    saveSiteConfig(true);
+    alert('บันทึกการตั้งค่าหน้าเว็บแล้ว');
+  });
+
+  document.getElementById('addCustomColBtn').addEventListener('click', () => {
+    const tpl = getActiveTemplate();
+    if (!tpl) return;
+    const rawKey = document.getElementById('newColKeyInput').value.trim();
+    const label = document.getElementById('newColLabelInput').value.trim();
+    if (!rawKey || !label) {
+      alert('กรุณากรอกทั้งรหัสตัวแปร (key) และชื่อหัวคอลัมน์');
+      return;
+    }
+    const key = rawKey.replace(/\s+/g, '_');
+    if (!Array.isArray(tpl.tableColumns)) tpl.tableColumns = [];
+    if (tpl.tableColumns.some((c) => c.key === key)) {
+      alert('มีรหัสตัวแปรนี้อยู่แล้ว');
+      return;
+    }
+    tpl.tableColumns.push({ key, label });
+    saveTemplates(true);
+    renderExcelTables();
+    renderAdminColumnsSection();
+    document.getElementById('newColKeyInput').value = '';
+    document.getElementById('newColLabelInput').value = '';
+  });
+
+  document.getElementById('saveFirebaseConfigBtn').addEventListener('click', () => {
+    const raw = document.getElementById('firebaseConfigInput').value.trim();
+    if (!raw) {
+      localStorage.removeItem(STORAGE_KEY_FIREBASE);
+      alert('ล้างค่า Cloud Sync ในเครื่องนี้แล้ว');
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed.apiKey || !parsed.projectId) {
+        alert('Config ไม่สมบูรณ์ ต้องมี apiKey และ projectId');
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY_FIREBASE, JSON.stringify(parsed));
+      initCloudSync();
+      alert('บันทึกและเชื่อมต่อ Cloud Sync สำเร็จ');
+    } catch (e) {
+      alert('รูปแบบ JSON ของ Firebase Config ไม่ถูกต้อง: ' + e.message);
+    }
+  });
+
+  document.getElementById('pushCloudNowBtn').addEventListener('click', async () => {
+    if (!firestoreDb) {
+      alert('ยังไม่ได้เชื่อมต่อ Firebase Firestore');
+      return;
+    }
+    await pushStateToCloud();
+    alert('อัปโหลดปุ่มและแบบฟอร์มทั้งหมดขึ้น Cloud เรียบร้อย ทุกเครื่องจะได้รับข้อมูลทันที');
   });
 });
