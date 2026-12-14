@@ -1,18 +1,19 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
 // - ตารางป๊อปอัพ Excel + ป้องกันกดพลาดขณะกรอกไม่ครบ
-// - โหมดจัดบรรทัด / แก้ไขบนหน้ากระดาษ A4 เหมือน Word ก่อนสั่งพิมพ์ & โหลด .doc
+// - โหมดจัดบรรทัดอิสระบนหน้ากระดาษ A4 เหมือน Word (ปลดล็อค flex/grid ทุกบรรทัด)
 // - แผงแอดมินปรับช่องว่าง เว้นวรรค ย่อหน้า ขอบกระดาษ และบันทึกเป็นค่ามาตรฐานถาวร
-// - โหมดแอดมินออกแบบปุ่มหน้าเว็บ + รองรับ Cloud Sync (Firebase Firestore)
+// - เชื่อมต่อ Google Sheets (Apps Script) เพื่อซิงค์ข้อมูลข้ามเครื่องไม่สูญหาย
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
 const STORAGE_KEY_SITE = 'sarabun_krumint_site_config_v3';
-const STORAGE_KEY_FIREBASE = 'sarabun_krumint_firebase_cfg_v1';
+const STORAGE_KEY_PEOPLE = 'sarabun_krumint_people_v1';
+const STORAGE_KEY_APPS_SCRIPT_URL = 'sarabun_krumint_apps_script_url_v1';
 const GARUDA_SRC = './garuda.png';
 
-// 👉 นำ Firebase Config จาก Firebase Console มาวางที่นี่เมื่อต้องการซิงค์หลายเครื่อง:
-const DEFAULT_FIREBASE_CONFIG = {};
+// 👉 นำ Web App URL ที่ Deploy จาก Google Apps Script มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติ:
+const DEFAULT_APPS_SCRIPT_URL = '';
 
 const DEFAULT_LAYOUT_CONFIG = {
   fontSizePt: 16,
@@ -133,7 +134,7 @@ const DEFAULT_TEMPLATES = [
 
 const DEFAULT_SITE_CONFIG = {
   siteTitle: 'ระบบสร้างเอกสารราชการอัจฉริยะ',
-  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดบนหน้ากระดาษเหมือน Word ก่อนพิมพ์ได้ทันที',
+  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดบนหน้ากระดาษได้อย่างอิสระทุกจุดเหมือน Word',
   bannerText: '',
   adminPassword: 'admin1234',
   buttons: [
@@ -198,130 +199,153 @@ let autoBodySync = true;
 let customBodyText = '';
 let isAdminMode = false;
 
-// State สำหรับโหมดจัดบรรทัดบนหน้ากระดาษเหมือน Word & แผงตั้งค่าช่องไฟ
 let isWordEditMode = false;
 let isManualLayoutActive = false;
 let isLayoutPanelOpen = false;
-
-let firestoreDb = null;
-let cloudUnsubscribe = null;
-let isApplyingCloudUpdate = false;
+let currentZoomScale = 0.78;
+let lastActiveBlockEl = null;
 
 // ==========================================
-// 1. การจัดการข้อมูล & Cloud Sync (Firestore)
+// 1. การจัดการข้อมูล & Google Sheets Apps Script Sync
 // ==========================================
 
-function getActiveFirebaseConfig() {
-  if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.projectId) {
-    return DEFAULT_FIREBASE_CONFIG;
+function getActiveAppsScriptUrl() {
+  if (DEFAULT_APPS_SCRIPT_URL && DEFAULT_APPS_SCRIPT_URL.trim().startsWith('http')) {
+    return DEFAULT_APPS_SCRIPT_URL.trim();
   }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_FIREBASE);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.apiKey && parsed.projectId) return parsed;
-    }
+    const saved = localStorage.getItem(STORAGE_KEY_APPS_SCRIPT_URL);
+    if (saved && saved.trim().startsWith('http')) return saved.trim();
   } catch (e) {
-    console.warn('read firebase cfg error:', e);
+    console.warn('read apps script url error:', e);
   }
-  return null;
+  return '';
 }
 
-function updateSyncBadge(connected, labelText) {
+function updateSyncBadge(state, customText) {
   const badge = document.getElementById('syncStatusBadge');
   const modalStatus = document.getElementById('cloudModalStatus');
+  const refreshBtn = document.getElementById('syncRefreshBtn');
+  const hasUrl = Boolean(getActiveAppsScriptUrl());
+
+  if (refreshBtn) {
+    if (hasUrl) refreshBtn.classList.remove('hidden');
+    else refreshBtn.classList.add('hidden');
+  }
+
+  let text = customText;
+  let cls = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+
+  if (state === 'connected') {
+    text = text || '🟢 ซิงค์ Google Sheets แล้ว';
+    cls = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+  } else if (state === 'syncing') {
+    text = text || '⏳ กำลังซิงค์กับชีต...';
+    cls = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40';
+  } else if (state === 'error') {
+    text = text || '🔴 เชื่อมต่อชีตไม่สำเร็จ';
+    cls = 'text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/40';
+  } else {
+    text = text || '🟡 โหมดเครื่องนี้ (Offline)';
+  }
+
   if (badge) {
-    badge.textContent = labelText || (connected ? '🟢 ซิงค์ออนไลน์ทุกเครื่อง' : '🟡 โหมดเครื่องนี้ (Offline)');
-    badge.className = connected
-      ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-      : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+    badge.textContent = text;
+    badge.className = cls;
   }
   if (modalStatus) {
-    modalStatus.textContent = connected ? '🟢 เชื่อมต่อ Cloud แล้ว' : '🟡 ยังไม่ได้เชื่อมต่อ Cloud';
+    modalStatus.textContent = hasUrl ? (state === 'error' ? '🔴 เชื่อมต่อชีตมีปัญหา' : '🟢 เชื่อมต่อชีตแล้ว') : '🟡 ยังไม่ได้ใส่ Web App URL';
   }
 }
 
-function initCloudSync() {
-  const cfg = getActiveFirebaseConfig();
-  if (!cfg || typeof firebase === 'undefined') {
-    updateSyncBadge(false);
-    return;
+async function pullStateFromCloud(showNotice = false) {
+  const url = getActiveAppsScriptUrl();
+  if (!url) {
+    updateSyncBadge('offline');
+    return false;
   }
+
+  updateSyncBadge('syncing', '⏳ กำลังดึงข้อมูลจากชีต...');
   try {
-    let fbApp;
-    if (!firebase.apps.length) {
-      fbApp = firebase.initializeApp(cfg);
-    } else {
-      const existing = firebase.app();
-      fbApp = existing.options.projectId === cfg.projectId
-        ? existing
-        : firebase.initializeApp(cfg, `app_${Date.now()}`);
+    const sep = url.includes('?') ? '&' : '?';
+    const res = await fetch(`${url}${sep}t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store'
+    });
+    const data = await res.json();
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || 'รูปแบบข้อมูลตอบกลับไม่ถูกต้อง');
     }
-    firestoreDb = fbApp.firestore();
-    const docRef = firestoreDb.collection('sarabun_krumint').doc('shared_state');
 
-    if (cloudUnsubscribe) cloudUnsubscribe();
-    cloudUnsubscribe = docRef.onSnapshot(
-      (snap) => {
-        updateSyncBadge(true);
-        if (!snap.exists) {
-          pushStateToCloud();
-          return;
-        }
-        const data = snap.data();
-        if (!data) return;
+    // ถ้าชีตยังว่างเปล่าอยู่ ให้ส่งค่าเริ่มต้นของระบบขึ้นชีตทันที
+    if (!data.siteConfig && !data.templates) {
+      await pushStateToCloud(false);
+      updateSyncBadge('connected', '🟢 เชื่อมต่อ Google Sheets แล้ว');
+      if (showNotice) alert('เชื่อมต่อสำเร็จ! อัปโหลดข้อมูลตั้งต้นขึ้น Google Sheets เรียบร้อยแล้ว');
+      return true;
+    }
 
-        isApplyingCloudUpdate = true;
-        try {
-          if (data.siteConfig && typeof data.siteConfig === 'object') {
-            siteConfig = Object.assign({}, DEFAULT_SITE_CONFIG, data.siteConfig);
-            localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig));
-            applySiteConfigToUI();
-          }
-          if (Array.isArray(data.templates) && data.templates.length > 0) {
-            templates = data.templates.map(ensureTemplateDefaults);
-            localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
-            renderTemplateDropdown();
-            const currentExists = templates.some((t) => t.id === activeTemplateId);
-            if (!currentExists && templates[0]) {
-              selectTemplate(templates[0].id);
-            } else if (!isManualLayoutActive) {
-              workingLayoutConfig = getTemplateLayoutConfig(getActiveTemplate());
-              applyLayoutStylesToDocument(workingLayoutConfig);
-              syncLayoutPanelInputs();
-              renderPeopleSummaryBox();
-              renderPreview();
-            }
-            if (isAdminMode) renderAdminDesignerData();
-          }
-        } finally {
-          isApplyingCloudUpdate = false;
-        }
-      },
-      (err) => {
-        console.warn('Firestore snapshot error:', err);
-        updateSyncBadge(false, '🔴 เชื่อมต่อ Cloud ไม่สำเร็จ');
+    if (data.siteConfig && typeof data.siteConfig === 'object') {
+      siteConfig = Object.assign({}, DEFAULT_SITE_CONFIG, data.siteConfig);
+      localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig));
+      applySiteConfigToUI();
+    }
+
+    if (Array.isArray(data.templates) && data.templates.length > 0) {
+      templates = data.templates.map(ensureTemplateDefaults);
+      localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
+      renderTemplateDropdown();
+      const exists = templates.some((t) => t.id === activeTemplateId);
+      if (!exists && templates[0]) {
+        selectTemplate(templates[0].id);
+      } else if (!isManualLayoutActive) {
+        workingLayoutConfig = getTemplateLayoutConfig(getActiveTemplate());
+        applyLayoutStylesToDocument(workingLayoutConfig);
+        syncLayoutPanelInputs();
+        renderPeopleSummaryBox();
+        renderPreview();
       }
-    );
-  } catch (e) {
-    console.warn('initCloudSync error:', e);
-    updateSyncBadge(false, '🔴 Config Cloud ไม่ถูกต้อง');
+      if (isAdminMode) renderAdminDesignerData();
+    }
+
+    updateSyncBadge('connected', '🟢 ซิงค์ Google Sheets แล้ว');
+    if (showNotice) alert('ดึงข้อมูลล่าสุดจาก Google Sheets เรียบร้อยแล้ว');
+    return true;
+  } catch (err) {
+    console.warn('pullStateFromCloud error:', err);
+    updateSyncBadge('error');
+    if (showNotice) alert('ดึงข้อมูลจากชีตไม่สำเร็จ: ' + err.message);
+    return false;
   }
 }
 
-async function pushStateToCloud() {
-  if (!firestoreDb || isApplyingCloudUpdate) return;
+async function pushStateToCloud(showNotice = false) {
+  const url = getActiveAppsScriptUrl();
+  if (!url) return false;
+
+  updateSyncBadge('syncing', '⏳ กำลังบันทึกขึ้นชีต...');
   try {
-    await firestoreDb.collection('sarabun_krumint').doc('shared_state').set(
-      {
+    // ใช้ text/plain เพื่อหลีกเลี่ยง CORS preflight (OPTIONS) กับ Google Apps Script
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
         siteConfig,
-        templates,
-        updatedAt: new Date().toISOString()
-      },
-      { merge: true }
-    );
-  } catch (e) {
-    console.warn('pushStateToCloud error:', e);
+        templates
+      })
+    });
+    const data = await res.json();
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || 'บันทึกไม่สำเร็จ');
+    }
+    updateSyncBadge('connected', '🟢 บันทึกขึ้นชีตแล้ว');
+    if (showNotice) alert('บันทึกปุ่ม ค่าจัดหน้า และแบบฟอร์มทั้งหมดขึ้น Google Sheets เรียบร้อยแล้ว');
+    return true;
+  } catch (err) {
+    console.warn('pushStateToCloud error:', err);
+    updateSyncBadge('error', '🔴 บันทึกขึ้นชีตไม่สำเร็จ');
+    if (showNotice) alert('บันทึกขึ้นชีตไม่สำเร็จ: ' + err.message);
+    return false;
   }
 }
 
@@ -366,6 +390,26 @@ function loadLocalState() {
   } catch (e) {
     console.warn('loadSiteConfig error:', e);
   }
+
+  try {
+    const rawPeople = localStorage.getItem(STORAGE_KEY_PEOPLE);
+    if (rawPeople) {
+      const parsedPeople = JSON.parse(rawPeople);
+      if (Array.isArray(parsedPeople) && parsedPeople.length > 0) {
+        peopleList = parsedPeople;
+      }
+    }
+  } catch (e) {
+    console.warn('loadPeople error:', e);
+  }
+}
+
+function savePeopleLocal() {
+  try {
+    localStorage.setItem(STORAGE_KEY_PEOPLE, JSON.stringify(peopleList));
+  } catch (e) {
+    console.warn('savePeopleLocal error:', e);
+  }
 }
 
 function saveTemplates(syncCloud = true) {
@@ -374,7 +418,7 @@ function saveTemplates(syncCloud = true) {
   } catch (e) {
     console.warn('saveTemplates error:', e);
   }
-  if (syncCloud) pushStateToCloud();
+  if (syncCloud) pushStateToCloud(false);
 }
 
 function saveSiteConfig(syncCloud = true) {
@@ -384,7 +428,7 @@ function saveSiteConfig(syncCloud = true) {
     console.warn('saveSiteConfig error:', e);
   }
   applySiteConfigToUI();
-  if (syncCloud) pushStateToCloud();
+  if (syncCloud) pushStateToCloud(false);
 }
 
 // ==========================================
@@ -589,7 +633,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดระยะช่องว่าง/ย่อหน้า/ขอบกระดาษ & โหมดแก้ไขเหมือน Word
+// 3. ระบบจัดช่องไฟ & ปลดล็อคจัดบรรทัดอิสระ (Free-Flow Word Editor)
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -667,6 +711,246 @@ function readLayoutPanelInputs() {
   });
 }
 
+// ปลดล็อคโครงสร้าง flex/grid ของหน้ากระดาษให้เป็นบรรทัด <p> อิสระ 100% ขยับได้ทุกจุด
+function unlockPageForFreeEditing(pageEl) {
+  if (!pageEl || pageEl.classList.contains('is-unlocked-free')) return;
+  const pType = pageEl.getAttribute('data-page-type');
+  const cfg = workingLayoutConfig;
+
+  if (pType === 'external' && pageEl.children.length >= 2) {
+    const topWrap = pageEl.children[0];
+    const footerWrap = pageEl.children[1];
+
+    // คำนวณช่องว่างจริงระหว่างเนื้อหาบนกับส่วนท้ายก่อนปลด flex
+    const r0 = topWrap.getBoundingClientRect();
+    const r1 = footerWrap.getBoundingClientRect();
+    const scale = Math.max(0.2, currentZoomScale || 1);
+    const measuredGapPx = Math.max(24, Math.round((r1.top - r0.bottom) / scale));
+
+    const frag = document.createDocumentFragment();
+
+    // 1. สำเนา (ถ้ามี)
+    const copyEl = topWrap.querySelector('[data-doc-region="copyStamp"]');
+    if (copyEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;';
+      p.innerHTML = copyEl.innerHTML;
+      frag.appendChild(p);
+    }
+
+    // 2. หัวหนังสือ (ที่ + ครุฑ + ส่วนราชการ) แปลงเป็น <table> เพื่อให้จัดง่ายและเข้า Word ได้ตรง
+    const hdrGrid = topWrap.querySelector('.ext-header-grid');
+    if (hdrGrid) {
+      const docNumHtml = hdrGrid.querySelector('[data-doc-region="docNumber"]')?.innerHTML || '';
+      const garudaHtml = hdrGrid.querySelector('img')?.outerHTML || '';
+      const agencyEl = hdrGrid.querySelector('[data-doc-region="agencyBlock"]');
+      const agencyLines = agencyEl ? Array.from(agencyEl.children).map((c) => c.innerHTML) : [];
+
+      const tbl = document.createElement('table');
+      tbl.setAttribute('data-free-header-table', '1');
+      tbl.style.cssText = 'width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:6pt;';
+      tbl.innerHTML = `
+        <tr>
+          <td style="width:37.5%; vertical-align:bottom; padding:0 4pt 2pt 0;"><p data-free-block="1" style="margin:0;">${docNumHtml}</p></td>
+          <td style="width:18.75%; text-align:center; vertical-align:top; padding:0;">${garudaHtml}</td>
+          <td style="width:43.75%; vertical-align:top; padding:${cfg.agencyTopCm}cm 0 0 4pt; line-height:1.24;">
+            ${agencyLines.map((ln) => `<p data-free-block="1" style="margin:0;">${ln}</p>`).join('')}
+          </td>
+        </tr>
+      `;
+      frag.appendChild(tbl);
+    }
+
+    // 3. วันที่ -> บรรทัดอิสระ
+    const dateEl = topWrap.querySelector('[data-doc-region="docDate"]');
+    if (dateEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = `margin:6pt 0; padding-left:${cfg.dateLeftPct}%;`;
+      p.innerHTML = dateEl.innerHTML;
+      frag.appendChild(p);
+    }
+
+    // 4. เรื่อง / เรียน / สิ่งที่ส่งมาด้วย -> บรรทัดอิสระ ไม่มี flexbox กัก
+    const gapSpaces = '&nbsp;'.repeat(Math.max(2, Math.round(cfg.labelGapPx / 4)));
+    const subjEl = topWrap.querySelector('[data-doc-region="subject"]');
+    if (subjEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'margin:0 0 4pt 0;';
+      p.innerHTML = `เรื่อง${gapSpaces}${subjEl.innerHTML}`;
+      frag.appendChild(p);
+    }
+
+    const recEl = topWrap.querySelector('[data-doc-region="recipient"]');
+    if (recEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'margin:0 0 4pt 0;';
+      p.innerHTML = `เรียน${gapSpaces}${recEl.innerHTML}`;
+      frag.appendChild(p);
+    }
+
+    const attEl = topWrap.querySelector('[data-doc-region="attachments"]');
+    if (attEl) {
+      const lines = attEl.innerHTML.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
+      lines.forEach((ln, idx) => {
+        const p = document.createElement('p');
+        p.setAttribute('data-free-block', '1');
+        const isLast = idx === lines.length - 1;
+        if (idx === 0) {
+          p.style.cssText = `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt;`;
+          p.innerHTML = `สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`;
+        } else {
+          p.style.cssText = `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt;`;
+          p.innerHTML = ln;
+        }
+        frag.appendChild(p);
+      });
+    }
+
+    // 5. ย่อหน้าเนื้อหา -> บรรทัดอิสระทุกย่อหน้า
+    const bodyEl = topWrap.querySelector('[data-doc-region="body"]');
+    if (bodyEl) {
+      Array.from(bodyEl.children).forEach((child) => {
+        const p = document.createElement('p');
+        p.setAttribute('data-free-block', '1');
+        p.style.cssText = `margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; text-align:left; white-space:pre-wrap;`;
+        if (child.classList.contains('doc-indent-singleline')) {
+          p.style.letterSpacing = `${cfg.closingLetterSpacingPx}px`;
+        }
+        p.innerHTML = child.innerHTML;
+        frag.appendChild(p);
+      });
+    }
+
+    // 6. กลุ่มผู้ลงนาม -> แยกเป็นบรรทัดอิสระทุกบรรทัด
+    const signEl = topWrap.querySelector('[data-doc-region="signerBlock"]');
+    if (signEl) {
+      const signLines = Array.from(signEl.children);
+      signLines.forEach((ln, idx) => {
+        const p = document.createElement('p');
+        p.setAttribute('data-free-block', '1');
+        if (idx === 0) {
+          p.style.cssText = `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`;
+        } else {
+          p.style.cssText = `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`;
+        }
+        p.innerHTML = ln.innerHTML;
+        frag.appendChild(p);
+      });
+    }
+
+    // 7. ส่วนติดต่อท้ายหน้า -> บรรทัดอิสระ พร้อมคงระยะห่างเดิมไว้แล้วขยับขึ้น/ลงได้
+    const footerLines = Array.from(footerWrap.children);
+    footerLines.forEach((ln, idx) => {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight};`;
+      p.innerHTML = ln.innerHTML;
+      frag.appendChild(p);
+    });
+
+    pageEl.innerHTML = '';
+    pageEl.appendChild(frag);
+    pageEl.classList.add('is-unlocked-free');
+  } else if (pType === 'memo') {
+    const frag = document.createDocumentFragment();
+    const copyEl = pageEl.querySelector('[data-doc-region="copyStamp"]');
+    if (copyEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin:0 0 4pt 0;';
+      p.innerHTML = copyEl.innerHTML;
+      frag.appendChild(p);
+    }
+
+    const garudaHtml = pageEl.querySelector('img')?.outerHTML || '';
+    const hdrTbl = document.createElement('table');
+    hdrTbl.setAttribute('data-free-header-table', '1');
+    hdrTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:10pt;';
+    hdrTbl.innerHTML = `
+      <tr>
+        <td style="width:20%; vertical-align:bottom; padding:0;">${garudaHtml}</td>
+        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;">บันทึกข้อความ</td>
+      </tr>
+    `;
+    frag.appendChild(hdrTbl);
+
+    const agEl = pageEl.querySelector('[data-doc-region="agencyBlock"]');
+    if (agEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'margin:0 0 3pt 0;';
+      p.innerHTML = agEl.innerHTML;
+      frag.appendChild(p);
+    }
+
+    const docNumEl = pageEl.querySelector('[data-doc-region="docNumber"]');
+    const docDateEl = pageEl.querySelector('[data-doc-region="docDate"]');
+    if (docNumEl || docDateEl) {
+      const metaTbl = document.createElement('table');
+      metaTbl.setAttribute('data-free-header-table', '1');
+      metaTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:3pt;';
+      metaTbl.innerHTML = `
+        <tr>
+          <td style="width:52%; padding:0;"><p data-free-block="1" style="margin:0;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
+          <td style="width:48%; padding:0;"><p data-free-block="1" style="margin:0;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
+        </tr>
+      `;
+      frag.appendChild(metaTbl);
+    }
+
+    const subjEl = pageEl.querySelector('[data-doc-region="subject"]');
+    if (subjEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'margin:0 0 8pt 0; border-bottom:1px solid #111; padding-bottom:4pt;';
+      p.innerHTML = subjEl.innerHTML;
+      frag.appendChild(p);
+    }
+
+    const recEl = pageEl.querySelector('[data-doc-region="recipient"]');
+    if (recEl) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.cssText = 'margin:0 0 8pt 0;';
+      p.innerHTML = recEl.innerHTML;
+      frag.appendChild(p);
+    }
+
+    const bodyEl = pageEl.querySelector('[data-doc-region="body"]');
+    if (bodyEl) {
+      Array.from(bodyEl.children).forEach((child) => {
+        const p = document.createElement('p');
+        p.setAttribute('data-free-block', '1');
+        p.style.cssText = `margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; text-align:left; white-space:pre-wrap;`;
+        p.innerHTML = child.innerHTML;
+        frag.appendChild(p);
+      });
+    }
+
+    const signEl = pageEl.querySelector('[data-doc-region="signerBlock"]');
+    if (signEl) {
+      const leftPct = Math.max(25, cfg.signLeftPct + 15);
+      Array.from(signEl.children).forEach((ln, idx) => {
+        const p = document.createElement('p');
+        p.setAttribute('data-free-block', '1');
+        p.style.cssText = `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4;`;
+        p.innerHTML = ln.innerHTML;
+        frag.appendChild(p);
+      });
+    }
+
+    pageEl.innerHTML = '';
+    pageEl.appendChild(frag);
+    pageEl.classList.add('is-unlocked-free');
+  } else {
+    pageEl.classList.add('is-unlocked-free');
+  }
+}
+
 function updateWordEditStatusUI() {
   const toggleBtn = document.getElementById('toggleWordEditBtn');
   const ribbon = document.getElementById('wordRibbon');
@@ -679,7 +963,7 @@ function updateWordEditStatusUI() {
     ribbon.classList.remove('hidden');
     ribbon.classList.add('flex');
   } else {
-    toggleBtn.textContent = '✏️ จัดบรรทัด / แก้ไขบนหน้ากระดาษ (เหมือน Word)';
+    toggleBtn.textContent = '✏️ จัดบรรทัดอิสระบนหน้ากระดาษ (เหมือน Word)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.add('hidden');
     ribbon.classList.remove('flex');
@@ -695,6 +979,7 @@ function updateWordEditStatusUI() {
 
   document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((pageEl) => {
     if (isWordEditMode) {
+      unlockPageForFreeEditing(pageEl);
       pageEl.setAttribute('contenteditable', 'true');
       pageEl.setAttribute('spellcheck', 'false');
       pageEl.classList.add('is-word-editing');
@@ -705,12 +990,6 @@ function updateWordEditStatusUI() {
   });
 }
 
-function execWordCommand(cmd, val = null) {
-  if (!isWordEditMode) return;
-  document.execCommand(cmd, false, val);
-  markManualLayoutDirty();
-}
-
 function markManualLayoutDirty() {
   if (!isManualLayoutActive) {
     isManualLayoutActive = true;
@@ -718,30 +997,124 @@ function markManualLayoutDirty() {
   }
 }
 
+// หาบรรทัด/บล็อกปัจจุบันที่เคอร์เซอร์วางอยู่ (เพื่อใช้ปุ่ม ซ้าย/ขวา/ย่อหน้า/ย้ายขึ้นลง)
+function getCurrentEditableBlock() {
+  const sel = window.getSelection();
+  let node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
+  if (node && node.nodeType === 3) node = node.parentElement;
+
+  if (node && node.closest && node.closest('#a4PreviewRoot .a4-page')) {
+    let cur = node;
+    while (cur && cur.parentElement) {
+      if (cur.parentElement.classList?.contains('a4-page')) {
+        if (cur.tagName === 'TABLE' || cur.tagName === 'TBODY') break;
+        lastActiveBlockEl = cur;
+        return cur;
+      }
+      if (cur.tagName === 'P' || cur.hasAttribute('data-free-block')) {
+        lastActiveBlockEl = cur;
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+  }
+  if (lastActiveBlockEl && document.body.contains(lastActiveBlockEl)) {
+    return lastActiveBlockEl;
+  }
+  return null;
+}
+
+function execWordCommand(cmd, val = null) {
+  if (!isWordEditMode) return;
+  document.execCommand(cmd, false, val);
+  markManualLayoutDirty();
+}
+
+function shiftBlockHorizontal(deltaMm) {
+  if (!isWordEditMode) return;
+  const block = getCurrentEditableBlock();
+  if (!block) {
+    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการขยับก่อน');
+    return;
+  }
+  const curPx = parseFloat(getComputedStyle(block).paddingLeft) || 0;
+  const curMm = Math.round(curPx / 3.779527559);
+  const nextMm = Math.max(0, curMm + deltaMm);
+  block.style.paddingLeft = `${nextMm}mm`;
+  markManualLayoutDirty();
+}
+
+function adjustBlockIndent(deltaMm) {
+  if (!isWordEditMode) return;
+  const block = getCurrentEditableBlock();
+  if (!block) {
+    alert('กรุณาคลิกวางเคอร์เซอร์ที่ย่อหน้าที่ต้องการปรับก่อน');
+    return;
+  }
+  const curPx = parseFloat(getComputedStyle(block).textIndent) || 0;
+  const curMm = Math.round(curPx / 3.779527559);
+  const nextMm = Math.max(0, curMm + deltaMm);
+  block.classList.remove('doc-indent', 'doc-indent-singleline');
+  block.style.textIndent = `${nextMm}mm`;
+  markManualLayoutDirty();
+}
+
 function toggleParagraphIndentAtCaret() {
   if (!isWordEditMode) return;
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return;
-  let node = sel.anchorNode;
-  if (node && node.nodeType === 3) node = node.parentElement;
-  while (node && node.parentElement && !node.classList?.contains('a4-page')) {
-    const tag = node.tagName;
-    if (tag === 'P' || tag === 'DIV') {
-      if (node.hasAttribute('data-doc-region') && node.getAttribute('data-doc-region') === 'body') {
-        break;
-      }
-      const hasClassIndent = node.classList.contains('doc-indent') || node.classList.contains('doc-indent-singleline');
-      const curIndent = node.style.textIndent;
-      if (hasClassIndent || (curIndent && curIndent !== '0px' && curIndent !== '0mm' && curIndent !== '0')) {
-        node.classList.remove('doc-indent', 'doc-indent-singleline');
-        node.style.textIndent = '0px';
-      } else {
-        node.style.textIndent = `${workingLayoutConfig.indentMm}mm`;
-      }
+  const block = getCurrentEditableBlock();
+  if (!block) {
+    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการก่อน');
+    return;
+  }
+  const curPx = parseFloat(getComputedStyle(block).textIndent) || 0;
+  block.classList.remove('doc-indent', 'doc-indent-singleline');
+  if (curPx > 4) {
+    block.style.textIndent = '0mm';
+  } else {
+    block.style.textIndent = `${workingLayoutConfig.indentMm}mm`;
+  }
+  markManualLayoutDirty();
+}
+
+function adjustBlockMarginTop(deltaPt) {
+  if (!isWordEditMode) return;
+  const block = getCurrentEditableBlock();
+  if (!block) {
+    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับช่องว่างก่อน');
+    return;
+  }
+  const curPx = parseFloat(getComputedStyle(block).marginTop) || 0;
+  const curPt = Math.round(curPx * 0.75);
+  const nextPt = Math.max(0, curPt + deltaPt);
+  block.style.marginTop = `${nextPt}pt`;
+  markManualLayoutDirty();
+}
+
+function moveBlockVertical(direction) {
+  if (!isWordEditMode) return;
+  const block = getCurrentEditableBlock();
+  if (!block || !block.parentElement) {
+    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการย้ายก่อน');
+    return;
+  }
+  const parent = block.parentElement;
+  if (!parent.classList.contains('a4-page')) {
+    alert('บรรทัดนี้เป็นส่วนหัวในตาราง ใช้ปุ่ม ชิดขึ้น/ห่างลง หรือ ขยับซ้าย/ขวา แทนได้ครับ');
+    return;
+  }
+
+  if (direction < 0) {
+    const prev = block.previousElementSibling;
+    if (prev && prev.tagName !== 'TABLE') {
+      parent.insertBefore(block, prev);
       markManualLayoutDirty();
-      return;
     }
-    node = node.parentElement;
+  } else {
+    const next = block.nextElementSibling;
+    if (next) {
+      parent.insertBefore(next, block);
+      markManualLayoutDirty();
+    }
   }
 }
 
@@ -762,7 +1135,7 @@ function addBlankA4Page() {
   const root = document.getElementById('a4PreviewRoot');
   const pageCount = root.querySelectorAll('.a4-page').length;
   const blank = document.createElement('div');
-  blank.className = 'a4-page a4-page-external';
+  blank.className = 'a4-page a4-page-external is-unlocked-free';
   blank.setAttribute('data-page-type', 'blank');
   blank.setAttribute('data-page-idx', String(pageCount));
   if (isWordEditMode) {
@@ -770,7 +1143,7 @@ function addBlankA4Page() {
     blank.setAttribute('spellcheck', 'false');
     blank.classList.add('is-word-editing');
   }
-  blank.innerHTML = `<div data-doc-region="blankBody"><p class="doc-indent" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0;">(พิมพ์ข้อความหรือจัดหน้าเพิ่มเติมในหน้านี้...)</p></div><div></div>`;
+  blank.innerHTML = `<p data-free-block="1" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0; text-indent:${workingLayoutConfig.indentMm}mm; text-align:left;">(พิมพ์ข้อความหรือจัดหน้าเพิ่มเติมในหน้านี้...)</p>`;
   root.appendChild(blank);
   markManualLayoutDirty();
   blank.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -963,7 +1336,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
         </div>
         <div>
           <div style="white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</div>
-          <div style="padding-left:34pt;">(..................................................)</div>
+          <div style="padding-left:34pt;">(..................................................)</div >
         </div>
       </div>
     </div>
@@ -977,7 +1350,6 @@ function renderPreview(forceResetManual = false) {
     isManualLayoutActive = false;
   }
   if (isManualLayoutActive) {
-    // ไม่เขียนทับหน้าที่ผู้ใช้กำลังจัดบรรทัดเอง
     updateWordEditStatusUI();
     return;
   }
@@ -1031,118 +1403,36 @@ async function loadGarudaDataUrl() {
   });
 }
 
-// แปลงพื้นที่ที่ผู้ใช้แก้ไขใน Word-Edit Mode ให้สะอาดและเข้ากับ MS Word
-function normalizeRegionHtmlForWord(rawHtml, cfg) {
-  const temp = document.createElement('div');
-  temp.innerHTML = rawHtml || '';
-  temp.querySelectorAll('.doc-indent').forEach((el) => {
-    el.style.textIndent = `${cfg.indentMm}mm`;
-    el.style.textAlign = el.style.textAlign || 'left';
-    if (!el.style.margin) el.style.margin = `0 0 ${cfg.paragraphGapPt}pt 0`;
+function convertUnlockedPageElToWordHtml(pageEl, garudaPng, cfg) {
+  const clone = pageEl.cloneNode(true);
+  clone.removeAttribute('contenteditable');
+  clone.removeAttribute('spellcheck');
+  const pType = clone.getAttribute('data-page-type');
+
+  clone.querySelectorAll('img').forEach((img) => {
+    if (garudaPng) img.setAttribute('src', garudaPng);
+    if (pType === 'memo') {
+      img.setAttribute('width', '54');
+      img.setAttribute('height', '50');
+    } else {
+      img.setAttribute('width', '108');
+      img.setAttribute('height', '100');
+    }
+    img.removeAttribute('onerror');
   });
-  temp.querySelectorAll('.doc-indent-singleline').forEach((el) => {
-    el.style.textIndent = `${cfg.indentMm}mm`;
-    el.style.textAlign = el.style.textAlign || 'left';
-    if (cfg.closingNoWrap) el.style.whiteSpace = 'nowrap';
+
+  clone.querySelectorAll('.doc-indent').forEach((el) => {
+    if (!el.style.textIndent) el.style.textIndent = `${cfg.indentMm}mm`;
+  });
+  clone.querySelectorAll('.doc-indent-singleline').forEach((el) => {
+    if (!el.style.textIndent) el.style.textIndent = `${cfg.indentMm}mm`;
     el.style.letterSpacing = `${cfg.closingLetterSpacingPx}px`;
-    if (!el.style.margin) el.style.margin = `0 0 ${cfg.paragraphGapPt}pt 0`;
   });
-  return temp.innerHTML;
-}
+  clone.querySelectorAll('th, td').forEach((cell) => {
+    if (cell.style.border) cell.style.border = '1pt solid #111';
+  });
 
-function buildExternalWordFromPageEl(pageEl, garudaPng, cfg) {
-  const getRegion = (name) => {
-    const el = pageEl.querySelector(`[data-doc-region="${name}"]`);
-    return el ? normalizeRegionHtmlForWord(el.innerHTML, cfg) : '';
-  };
-  const copyStamp = getRegion('copyStamp');
-  const docNumber = getRegion('docNumber');
-  const agencyBlock = getRegion('agencyBlock');
-  const docDate = getRegion('docDate');
-  const subject = getRegion('subject');
-  const recipient = getRegion('recipient');
-  const attachments = getRegion('attachments');
-  const body = getRegion('body');
-  const signerBlock = getRegion('signerBlock');
-  const footerBlock = getRegion('footerBlock');
-
-  return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">
-    ${copyStamp ? `<div style="text-align:center; color:#cc0000; font-size:24pt; font-weight:bold; margin-bottom:2pt;">${copyStamp}</div>` : ''}
-    <table style="width:100%; table-layout:fixed; border-collapse:collapse;">
-      <tr>
-        <td style="width:37.5%; vertical-align:bottom; padding-bottom:2pt;">${docNumber}</td>
-        <td style="width:18.75%; text-align:center; vertical-align:top;">
-          ${garudaPng ? `<img src="${garudaPng}" width="108" height="100" />` : ''}
-        </td>
-        <td style="width:43.75%; vertical-align:top; padding-top:${cfg.agencyTopCm}cm; padding-left:4pt; line-height:1.24;">
-          ${agencyBlock}
-        </td>
-      </tr>
-    </table>
-    <p style="margin:8pt 0 8pt ${cfg.dateLeftPct}%;">${docDate}</p>
-    <p style="margin:4pt 0;">เรื่อง&nbsp;&nbsp;&nbsp;${subject}</p>
-    <p style="margin:4pt 0;">เรียน&nbsp;&nbsp;&nbsp;${recipient}</p>
-    ${attachments ? `
-    <table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:${cfg.fontSizePt}pt;">
-      <tr>
-        <td style="width:19%; vertical-align:top;">สิ่งที่ส่งมาด้วย</td>
-        <td style="width:81%; vertical-align:top;">${attachments}</td>
-      </tr>
-    </table>` : ''}
-    <div style="margin-top:6pt;">${body}</div>
-    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:${cfg.fontSizePt}pt;">
-      <tr>
-        <td style="width:${cfg.signLeftPct}%;"></td>
-        <td style="width:${100 - cfg.signLeftPct}%; text-align:center;">${signerBlock}</td>
-      </tr>
-    </table>
-    <div style="margin-top:${cfg.footerTopPt}pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
-      ${footerBlock}
-    </div>
-  </div>`;
-}
-
-function buildMemoWordFromPageEl(pageEl, garudaPng, cfg) {
-  const getRegion = (name) => {
-    const el = pageEl.querySelector(`[data-doc-region="${name}"]`);
-    return el ? normalizeRegionHtmlForWord(el.innerHTML, cfg) : '';
-  };
-  const copyStamp = getRegion('copyStamp');
-  const agencyBlock = getRegion('agencyBlock');
-  const docNumber = getRegion('docNumber');
-  const docDate = getRegion('docDate');
-  const subject = getRegion('subject');
-  const recipient = getRegion('recipient');
-  const body = getRegion('body');
-  const signerBlock = getRegion('signerBlock');
-
-  return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">
-    ${copyStamp ? `<div style="text-align:center; color:#cc0000; font-size:22pt; font-weight:bold; margin-bottom:4pt;">${copyStamp}</div>` : ''}
-    <table style="width:100%; border-collapse:collapse;">
-      <tr>
-        <td style="width:20%; vertical-align:bottom;">${garudaPng ? `<img src="${garudaPng}" width="54" height="50" />` : ''}</td>
-        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;">บันทึกข้อความ</td>
-      </tr>
-    </table>
-    <p style="margin:8pt 0 2pt 0;">${agencyBlock}</p>
-    <table style="width:100%; border-collapse:collapse; margin-bottom:2pt;">
-      <tr>
-        <td style="width:52%; padding:0;">${docNumber}</td>
-        <td style="width:48%; padding:0;">${docDate}</td>
-      </tr>
-    </table>
-    <p style="margin:2pt 0 6pt 0; border-bottom:1pt solid #111; padding-bottom:4pt;">${subject}</p>
-    <p style="margin:8pt 0 6pt 0;">${recipient}</p>
-    <div>${body}</div>
-    <table style="width:100%; border-collapse:collapse; margin-top:22pt;">
-      <tr>
-        <td style="width:${Math.max(25, cfg.signLeftPct + 15)}%;"></td>
-        <td style="width:${Math.min(75, 85 - cfg.signLeftPct)}%; text-align:center;">${signerBlock}</td>
-      </tr>
-    </table>
-  </div>`;
+  return `<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">${clone.innerHTML}</div>`;
 }
 
 function buildExternalWordHtml(tpl, vals, person, garudaPng) {
@@ -1327,25 +1617,8 @@ async function exportToWord() {
   const sections = [];
 
   if (isManualLayoutActive) {
-    // ดึงหน้าที่ผู้ใช้จัดบรรทัดเองจาก DOM ของหน้าจอไปสร้างเป็น Word (.doc)
-    const pageEls = document.querySelectorAll('#a4PreviewRoot .a4-page');
-    pageEls.forEach((pageEl) => {
-      const pType = pageEl.getAttribute('data-page-type');
-      if (pType === 'external') {
-        sections.push(buildExternalWordFromPageEl(pageEl, garudaPng, cfg));
-      } else if (pType === 'memo') {
-        sections.push(buildMemoWordFromPageEl(pageEl, garudaPng, cfg));
-      } else if (pType === 'blank') {
-        sections.push(`<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">${normalizeRegionHtmlForWord(pageEl.innerHTML, cfg)}</div>`);
-      } else {
-        // หน้าบัญชีรายชื่อ
-        const clone = pageEl.cloneNode(true);
-        clone.removeAttribute('contenteditable');
-        clone.querySelectorAll('th, td').forEach((cell) => {
-          if (cell.style.border) cell.style.border = '1pt solid #111';
-        });
-        sections.push(`<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:1.35; color:#111;">${clone.innerHTML}</div>`);
-      }
+    document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((pageEl) => {
+      sections.push(convertUnlockedPageElToWordHtml(pageEl, garudaPng, cfg));
     });
   } else {
     if (printMode === 'individual' && peopleList.length > 0) {
@@ -1618,6 +1891,7 @@ function openExcelModal(focusRowIdx = null) {
 function saveAndCloseExcelModal() {
   peopleList = cloneRows(draftPeopleList);
   if (peopleList.length === 0) peopleList = [createEmptyRow()];
+  savePeopleLocal();
   setExcelUnsavedState(false);
   excelModalOpen = false;
   const m = document.getElementById('excelModal');
@@ -1734,6 +2008,7 @@ function handleExcelFileUpload(file, intoDraft = false) {
         renderPopupExcelTable();
       } else {
         peopleList = imported;
+        savePeopleLocal();
         onPeopleListChanged();
       }
       alert(`นำเข้าข้อมูลจาก Excel สำเร็จ ${imported.length} รายชื่อ`);
@@ -2041,9 +2316,11 @@ function renderAdminDesignerData() {
 
   renderAdminColumnsSection();
 
-  const cfg = getActiveFirebaseConfig();
-  document.getElementById('firebaseConfigInput').value = cfg ? JSON.stringify(cfg, null, 2) : '';
-  updateSyncBadge(Boolean(firestoreDb));
+  const urlInput = document.getElementById('appsScriptUrlInput');
+  if (urlInput) {
+    urlInput.value = getActiveAppsScriptUrl();
+  }
+  updateSyncBadge(getActiveAppsScriptUrl() ? 'connected' : 'offline');
 }
 
 function syncTargetSelectVisibility() {
@@ -2196,6 +2473,7 @@ function selectTemplate(tplId) {
   includeCopyStamp = Boolean(tpl.includeCopyStampDefault);
   autoBodySync = true;
   isManualLayoutActive = false;
+  lastActiveBlockEl = null;
   customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
 
   document.getElementById('includeAttachmentChk').checked = includeAttachment;
@@ -2260,6 +2538,7 @@ function closeModal() {
 }
 
 function applyZoom(val) {
+  currentZoomScale = val;
   const wrap = document.getElementById('previewZoomWrap');
   wrap.style.transform = `scale(${val})`;
   wrap.style.width = `${100 / val}%`;
@@ -2274,19 +2553,28 @@ document.addEventListener('DOMContentLoaded', () => {
   loadLocalState();
   applySiteConfigToUI();
   renderTemplateDropdown();
-  selectTemplate(templates[0].id);
-  initCloudSync();
 
   const initialZoom = window.innerWidth < 768 ? 0.5 : 0.78;
   document.getElementById('zoomRange').value = String(initialZoom);
   applyZoom(initialZoom);
+
+  selectTemplate(templates[0].id);
+
+  // ดึงข้อมูลล่าสุดจาก Google Sheets อัตโนมัติถ้าตั้งค่า URL ไว้แล้ว
+  if (getActiveAppsScriptUrl()) {
+    pullStateFromCloud(false);
+  } else {
+    updateSyncBadge('offline');
+  }
+
+  document.getElementById('syncRefreshBtn').addEventListener('click', () => pullStateFromCloud(true));
 
   document.getElementById('templateSelect').addEventListener('change', (e) => {
     selectTemplate(e.target.value);
   });
 
   // ==========================================
-  // ควบคุมโหมดแก้ไขบนหน้ากระดาษเหมือน Word & แผงจัดช่องไฟ
+  // โหมดแก้ไขบนหน้ากระดาษอิสระเหมือน Word & แผงปรับช่องไฟ
   // ==========================================
   document.getElementById('toggleWordEditBtn').addEventListener('click', () => {
     isWordEditMode = !isWordEditMode;
@@ -2295,11 +2583,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('resetWordEditBtn').addEventListener('click', () => {
     if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษ และดึงข้อมูลจากฟอร์มใหม่ใช่หรือไม่?')) return;
+    lastActiveBlockEl = null;
     renderPreview(true);
   });
 
-  document.getElementById('a4PreviewRoot').addEventListener('input', () => {
+  const previewRoot = document.getElementById('a4PreviewRoot');
+  previewRoot.addEventListener('input', () => {
     if (isWordEditMode) markManualLayoutDirty();
+  });
+
+  // จำบรรทัดสุดท้ายที่คลิกเพื่อใช้กับปุ่ม ซ้าย/ขวา/ย่อหน้า/ย้ายขึ้นลง
+  const rememberBlockHandler = () => {
+    if (isWordEditMode) getCurrentEditableBlock();
+  };
+  previewRoot.addEventListener('mouseup', rememberBlockHandler);
+  previewRoot.addEventListener('keyup', rememberBlockHandler);
+  previewRoot.addEventListener('focusin', rememberBlockHandler);
+
+  // รองรับปุ่ม Tab และ Shift+Tab บนหน้ากระดาษ A4 เหมือน Word
+  previewRoot.addEventListener('keydown', (e) => {
+    if (!isWordEditMode) return;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        adjustBlockIndent(-5);
+      } else {
+        insertHtmlAtCaret('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;');
+      }
+    }
   });
 
   // ป้องกันปุ่มใน Word Ribbon แย่งโฟกัสจากข้อความที่เลือกอยู่
@@ -2313,10 +2624,18 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('wordAlignLeftBtn').addEventListener('click', () => execWordCommand('justifyLeft'));
   document.getElementById('wordAlignCenterBtn').addEventListener('click', () => execWordCommand('justifyCenter'));
   document.getElementById('wordAlignRightBtn').addEventListener('click', () => execWordCommand('justifyRight'));
+
+  document.getElementById('wordShiftLeftBtn').addEventListener('click', () => shiftBlockHorizontal(-5));
+  document.getElementById('wordShiftRightBtn').addEventListener('click', () => shiftBlockHorizontal(5));
+  document.getElementById('wordIndentMinusBtn').addEventListener('click', () => adjustBlockIndent(-5));
+  document.getElementById('wordIndentPlusBtn').addEventListener('click', () => adjustBlockIndent(5));
   document.getElementById('wordToggleIndentBtn').addEventListener('click', toggleParagraphIndentAtCaret);
+  document.getElementById('wordSpaceDownBtn').addEventListener('click', () => adjustBlockMarginTop(-4));
+  document.getElementById('wordSpaceUpBtn').addEventListener('click', () => adjustBlockMarginTop(4));
+  document.getElementById('wordMoveUpBtn').addEventListener('click', () => moveBlockVertical(-1));
+  document.getElementById('wordMoveDownBtn').addEventListener('click', () => moveBlockVertical(1));
   document.getElementById('wordInsertTabBtn').addEventListener('click', () => insertHtmlAtCaret('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'));
-  document.getElementById('wordInsertNbspBtn').addEventListener('click', () => insertHtmlAtCaret('&nbsp;'));
-  document.getElementById('wordInsertLineBtn').addEventListener('click', () => insertHtmlAtCaret(`<p style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0;"><br/></p>`));
+  document.getElementById('wordInsertLineBtn').addEventListener('click', () => insertHtmlAtCaret(`<p data-free-block="1" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0;"><br/></p>`));
   document.getElementById('wordAddBlankPageBtn').addEventListener('click', addBlankA4Page);
 
   document.getElementById('toggleLayoutPanelBtn').addEventListener('click', () => {
@@ -2685,33 +3004,29 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('newColLabelInput').value = '';
   });
 
-  document.getElementById('saveFirebaseConfigBtn').addEventListener('click', () => {
-    const raw = document.getElementById('firebaseConfigInput').value.trim();
+  // ควบคุมการเชื่อมต่อ Google Sheets Apps Script
+  document.getElementById('saveAppsScriptUrlBtn').addEventListener('click', async () => {
+    const raw = document.getElementById('appsScriptUrlInput').value.trim();
     if (!raw) {
-      localStorage.removeItem(STORAGE_KEY_FIREBASE);
-      alert('ล้างค่า Cloud Sync ในเครื่องนี้แล้ว');
+      localStorage.removeItem(STORAGE_KEY_APPS_SCRIPT_URL);
+      updateSyncBadge('offline');
+      alert('ล้างลิงก์ Google Apps Script ในเครื่องนี้แล้ว');
       return;
     }
-    try {
-      const parsed = JSON.parse(raw);
-      if (!parsed.apiKey || !parsed.projectId) {
-        alert('Config ไม่สมบูรณ์ ต้องมี apiKey และ projectId');
-        return;
-      }
-      localStorage.setItem(STORAGE_KEY_FIREBASE, JSON.stringify(parsed));
-      initCloudSync();
-      alert('บันทึกและเชื่อมต่อ Cloud Sync สำเร็จ');
-    } catch (e) {
-      alert('รูปแบบ JSON ของ Firebase Config ไม่ถูกต้อง: ' + e.message);
+    if (!raw.startsWith('http')) {
+      alert('กรุณากรอก Web App URL ให้ถูกต้อง (ขึ้นต้นด้วย https://script.google.com/...)');
+      return;
     }
+    localStorage.setItem(STORAGE_KEY_APPS_SCRIPT_URL, raw);
+    await pullStateFromCloud(true);
   });
 
+  document.getElementById('pullCloudNowBtn').addEventListener('click', () => pullStateFromCloud(true));
   document.getElementById('pushCloudNowBtn').addEventListener('click', async () => {
-    if (!firestoreDb) {
-      alert('ยังไม่ได้เชื่อมต่อ Firebase Firestore');
+    if (!getActiveAppsScriptUrl()) {
+      alert('กรุณาวางลิงก์ Web App URL ของ Google Apps Script ก่อน');
       return;
     }
-    await pushStateToCloud();
-    alert('อัปโหลดปุ่มและแบบฟอร์มทั้งหมดขึ้น Cloud เรียบร้อย ทุกเครื่องจะได้รับข้อมูลทันที');
+    await pushStateToCloud(true);
   });
 });
