@@ -76,13 +76,16 @@
       white-space: pre-wrap !important;
     }
 
-    .a4-page.is-word-editing p:hover {
+    .a4-page.is-word-editing p:hover,
+    .a4-page.is-word-editing td:hover,
+    .a4-page.is-word-editing th:hover {
       background-color: rgba(59, 130, 246, 0.06);
       outline: 1px dotted #93c5fd;
     }
 
     .a4-page.is-word-editing p:focus-within,
-    .a4-page.is-word-editing .active-free-line {
+    .a4-page.is-word-editing .active-free-line,
+    .a4-page.is-word-editing .active-free-cell {
       background-color: rgba(239, 246, 255, 0.65);
       outline: 1.5px solid #3b82f6;
     }
@@ -210,8 +213,11 @@
       }
 
       .a4-page.is-word-editing p:hover,
+      .a4-page.is-word-editing td:hover,
+      .a4-page.is-word-editing th:hover,
       .a4-page.is-word-editing p:focus-within,
-      .a4-page.is-word-editing .active-free-line {
+      .a4-page.is-word-editing .active-free-line,
+      .a4-page.is-word-editing .active-free-cell {
         background: transparent !important;
         outline: none !important;
       }
@@ -257,7 +263,7 @@
             🔄 ดึงข้อมูลจากชีต
           </button>
         </div>
-        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · จัดบรรทัดแยกอิสระทีละบรรทัดเหมือน Word</p>
+        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · จัดบรรทัดและปรับตารางได้อิสระเหมือน Word</p>
       </div>
     </div>
 
@@ -350,7 +356,7 @@
         </div>
       </section>
 
-      <!-- ส่วนที่ 3: เนื้อหาและรายละเอียด (เพิ่มปุ่มอัพเดท & บันทึกอัพเดท + ป้ายสถานะชัดเจน) -->
+      <!-- ส่วนที่ 3: เนื้อหาและรายละเอียด -->
       <section class="border border-slate-200 rounded-xl p-3 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร</span>
@@ -359,7 +365,6 @@
           </span>
         </div>
 
-        <!-- ปุ่มกดอัพเดทข้อความลงหน้ากระดาษ & บันทึกอัพเดท -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2">
           <button id="syncSidebarToPreviewBtn" type="button" class="px-2.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition">
             🔄 อัพเดทข้อความลงหน้ากระดาษ
@@ -389,13 +394,13 @@
       </section>
     </aside>
 
-    <!-- พื้นที่จำลองเอกสาร + แถบเครื่องมือจัดบรรทัดอิสระเหมือน Word + แผงตั้งค่าช่องไฟ -->
+    <!-- พื้นที่จำลองเอกสาร + แถบเครื่องมือจัดบรรทัด & ปรับตารางอิสระเหมือน Word -->
     <main id="previewContainer" class="flex-1 bg-slate-200/80 overflow-y-auto overflow-x-auto flex flex-col">
       <div class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-300 px-4 py-2.5 space-y-2 shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <button id="toggleWordEditBtn" type="button" class="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition">
-              ✏️ จัดบรรทัดอิสระบนหน้ากระดาษ (เหมือน Word)
+              ✏️ จัดบรรทัดและตารางอิสระ (เหมือน Word)
             </button>
             <button id="saveWordEditSnapshotBtn" type="button" class="hidden px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-xs cursor-pointer transition">
               💾 บันทึกอัพเดทหน้ากระดาษ
@@ -407,7 +412,7 @@
               ↺ คืนค่าหน้าจากฟอร์ม
             </button>
             <span id="editedLayoutBadge" class="hidden text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full">
-              ● ปลดล็อคจัดบรรทัดอิสระแล้ว
+              ● ปลดล็อคจัดอิสระแล้ว
             </span>
             <span id="wordSaveStatusBadge" class="hidden text-[11px] font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full"></span>
           </div>
@@ -420,39 +425,59 @@
           </div>
         </div>
 
-        <!-- Word Ribbon (ปลดล็อคขยับได้ทีละบรรทัดจริง ไม่ขยับทั้งชุด) -->
-        <div id="wordRibbon" class="hidden flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 text-xs">
-          <button id="wordBoldBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold cursor-pointer" title="ตัวหนา">B</button>
-          <button id="wordItalicBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded italic cursor-pointer" title="ตัวเอียง">I</button>
-          <button id="wordUnderlineBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded underline cursor-pointer" title="ขีดเส้นใต้">U</button>
+        <!-- Word Ribbon: จัดบรรทัด + ปรับตารางได้อย่างอิสระ -->
+        <div id="wordRibbon" class="hidden flex-col gap-1.5 pt-2 border-t border-slate-200 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="wordBoldBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold cursor-pointer" title="ตัวหนา">B</button>
+            <button id="wordItalicBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded italic cursor-pointer" title="ตัวเอียง">I</button>
+            <button id="wordUnderlineBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded underline cursor-pointer" title="ขีดเส้นใต้">U</button>
 
-          <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
+            <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
-          <button id="wordAlignLeftBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ซ้าย</button>
-          <button id="wordAlignCenterBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">กลาง</button>
-          <button id="wordAlignRightBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ขวา</button>
+            <button id="wordAlignLeftBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ซ้าย</button>
+            <button id="wordAlignCenterBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">กลาง</button>
+            <button id="wordAlignRightBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ขวา</button>
 
-          <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
+            <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
-          <button id="wordShiftLeftBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded font-medium cursor-pointer" title="เลื่อนบรรทัดนี้ไปทางซ้าย -5 มม.">⬅️ ซ้าย</button>
-          <button id="wordShiftRightBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded font-medium cursor-pointer" title="เลื่อนบรรทัดนี้ไปทางขวา +5 มม.">➡️ ขวา</button>
+            <button id="wordShiftLeftBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded font-medium cursor-pointer" title="เลื่อนบรรทัดนี้ไปทางซ้าย -5 มม.">⬅️ ซ้าย</button>
+            <button id="wordShiftRightBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded font-medium cursor-pointer" title="เลื่อนบรรทัดนี้ไปทางขวา +5 มม.">➡️ ขวา</button>
 
-          <button id="wordIndentMinusBtn" type="button" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded font-medium cursor-pointer" title="ลดย่อหน้าบรรทัดแรก -5 มม.">⇤ -ย่อหน้า</button>
-          <button id="wordIndentPlusBtn" type="button" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded font-medium cursor-pointer" title="เพิ่มย่อหน้าบรรทัดแรก +5 มม.">⇥ +ย่อหน้า</button>
-          <button id="wordToggleIndentBtn" type="button" class="px-2 py-1 bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 rounded font-medium cursor-pointer" title="สลับย่อหน้า 2.5 ซม. / 0 ซม.">ย่อหน้า 2.5ซม.</button>
+            <button id="wordIndentMinusBtn" type="button" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded font-medium cursor-pointer" title="ลดย่อหน้าบรรทัดแรก -5 มม.">⇤ -ย่อหน้า</button>
+            <button id="wordIndentPlusBtn" type="button" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded font-medium cursor-pointer" title="เพิ่มย่อหน้าบรรทัดแรก +5 มม.">⇥ +ย่อหน้า</button>
+            <button id="wordToggleIndentBtn" type="button" class="px-2 py-1 bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 rounded font-medium cursor-pointer" title="สลับย่อหน้า 2.5 ซม. / 0 ซม.">ย่อหน้า 2.5ซม.</button>
 
-          <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
+            <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
-          <button id="wordSpaceDownBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ลดช่องว่างเหนือบรรทัด -4pt">↕️- ชิดขึ้น</button>
-          <button id="wordSpaceUpBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="เพิ่มช่องว่างเหนือบรรทัด +4pt">↕️+ ห่างลง</button>
-          <button id="wordMoveUpBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ย้ายบรรทัดนี้ขึ้น 1 ตำแหน่ง">⬆️ ย้ายขึ้น</button>
-          <button id="wordMoveDownBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ย้ายบรรทัดนี้ลง 1 ตำแหน่ง">⬇️ ย้ายลง</button>
+            <button id="wordSpaceDownBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ลดช่องว่างเหนือบรรทัด -4pt">↕️- ชิดขึ้น</button>
+            <button id="wordSpaceUpBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="เพิ่มช่องว่างเหนือบรรทัด +4pt">↕️+ ห่างลง</button>
+            <button id="wordMoveUpBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ย้ายบรรทัดนี้ขึ้น 1 ตำแหน่ง">⬆️ ย้ายขึ้น</button>
+            <button id="wordMoveDownBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ย้ายบรรทัดนี้ลง 1 ตำแหน่ง">⬇️ ย้ายลง</button>
 
-          <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
+            <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
-          <button id="wordInsertTabBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="แทรกช่องว่าง Tab (8 เคาะ)">+ Tab</button>
-          <button id="wordInsertLineBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="แทรกบรรทัดว่าง">+ บรรทัด</button>
-          <button id="wordAddBlankPageBtn" type="button" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded font-medium cursor-pointer">+ หน้า A4</button>
+            <button id="wordInsertTabBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="แทรกช่องว่าง Tab (8 เคาะ)">+ Tab</button>
+            <button id="wordInsertLineBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="แทรกบรรทัดว่าง">+ บรรทัด</button>
+            <button id="wordAddBlankPageBtn" type="button" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded font-medium cursor-pointer">+ หน้า A4</button>
+          </div>
+
+          <!-- แถบเครื่องมือปรับตารางอิสระบนหน้ากระดาษ A4 -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+            <span class="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">ปรับตาราง:</span>
+            <button id="wordTblAddRowBtn" type="button" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 rounded font-medium cursor-pointer">+ แถว</button>
+            <button id="wordTblDelRowBtn" type="button" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 rounded font-medium cursor-pointer">- ลบแถว</button>
+            <button id="wordTblAddColBtn" type="button" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 rounded font-medium cursor-pointer">+ คอลัมน์</button>
+            <button id="wordTblDelColBtn" type="button" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 rounded font-medium cursor-pointer">- ลบคอลัมน์</button>
+
+            <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
+
+            <button id="wordTblColWiderBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded cursor-pointer" title="เพิ่มความกว้างคอลัมน์นี้ +3%">↔️+ กว้าง</button>
+            <button id="wordTblColNarrowerBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded cursor-pointer" title="ลดความกว้างคอลัมน์นี้ -3%">↔️- แคบ</button>
+            <button id="wordTblPadMoreBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="เพิ่มช่องว่างในช่องตารางให้โปร่งขึ้น">⇕+ โปร่ง</button>
+            <button id="wordTblPadLessBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ลดช่องว่างในช่องตารางให้กระชับลง">⇕- กระชับ</button>
+            <button id="wordTblToggleBorderBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="เปิด/ปิดเส้นขอบตาราง">🔲 เส้นขอบ</button>
+            <button id="wordInsertTableBtn" type="button" class="px-2 py-1 bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-900 rounded font-medium cursor-pointer ml-auto">+ แทรกตารางใหม่</button>
+          </div>
         </div>
 
         <!-- แผงปรับช่องว่าง เว้นวรรค ย่อหน้า ขอบกระดาษ -->
@@ -460,7 +485,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="font-bold text-slate-900">🎛️ ตั้งค่าระยะช่องว่าง เว้นวรรค ย่อหน้า และขอบกระดาษ</span>
-              <span class="text-[11px] text-slate-500 ml-2">(ปรับแล้วเห็นผลบนหน้า A4 ทันทีทั้งตอนพิมพ์ PDF และโหลด Word)</span>
+              <span class="text-[11px] text-slate-500 ml-2">(ปรับแล้วจำให้ทันทีทั้งตอนพิมพ์ PDF และโหลด Word)</span>
             </div>
             <div class="flex items-center gap-2">
               <button id="resetLayoutConfigBtn" type="button" class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg cursor-pointer">
@@ -549,7 +574,7 @@
     </main>
   </div>
 
-  <!-- Modal 1: ตารางป๊อปอัพกรอกข้อมูลแบบ Excel (ป้องกันการกดพลาดนอกกรอบ) -->
+  <!-- Modal 1: ตารางป๊อปอัพกรอกข้อมูลแบบ Excel -->
   <div id="excelModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-xs items-center justify-center p-2 sm:p-5">
     <div id="excelModalDialog" class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-[96vw] max-w-7xl h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-900 text-white">
@@ -705,7 +730,7 @@
         <h3 class="text-sm font-bold text-slate-900">เข้าสู่โหมดผู้ดูแลระบบ (Admin)</h3>
         <button id="closeAdminLoginBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
       </div>
-      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อเพิ่ม/ลดปุ่ม ออกแบบหน้าเว็บ บันทึกค่าจัดหน้า และตั้งค่าเชื่อมต่อ Google Sheets (รหัสเริ่มต้น: <code>admin1234</code>)</p>
+      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อเพิ่ม/ลดปุ่ม ออกแบบหน้าเว็บ และตั้งค่าเชื่อมต่อ Google Sheets (รหัสเริ่มต้น: <code>admin1234</code>)</p>
       <input id="adminPasswordInput" type="password" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/30" placeholder="รหัสผ่านแอดมิน" />
       <div class="flex justify-end gap-2 pt-1">
         <button id="cancelAdminLoginBtn" type="button" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg cursor-pointer">ยกเลิก</button>
@@ -714,7 +739,7 @@
     </div>
   </div>
 
-  <!-- Modal 5: Admin Designer (รวมเชื่อมต่อ Google Sheets Apps Script) -->
+  <!-- Modal 5: Admin Designer -->
   <div id="adminDesignerModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
