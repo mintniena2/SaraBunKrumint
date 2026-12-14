@@ -1,8 +1,8 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - ตารางป๊อปอัพ Excel + ป้องกันกดพลาดขณะกรอกไม่ครบ
+// - จำค่าจัดหน้า (layoutConfig + customLineStyles) ถาวร แม้หลังนำเข้า Excel หรืออัพเดทข้อความ
 // - แยกทุกบรรทัดเป็นอิสระ 100% (แตกทุก <br/> และปลดล็อค flex/grid ทั้งหน้า 1 และหน้า 2)
-// - มีปุ่มอัพเดทข้อความจากฝั่งซ้ายลงหน้ากระดาษ + ปุ่มบันทึกอัพเดทพร้อมแสดงเวลาชัดเจน
+// - ปุ่มอัพเดทข้อความจากฝั่งซ้ายลงหน้ากระดาษ + ปุ่มบันทึกอัพเดทพร้อมแสดงเวลาชัดเจน
 // - เชื่อมต่อ Google Sheets (Apps Script) เพื่อซิงค์ข้อมูลข้ามเครื่องไม่สูญหาย
 // ==========================================
 
@@ -63,6 +63,7 @@ const DEFAULT_TEMPLATES = [
     attachmentTitle: 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา',
     signOffPhrase: 'ขอแสดงความนับถือ',
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
+    customLineStyles: {},
     tableColumns: [
       { key: 'prefix', label: 'คำนำหน้า' },
       { key: 'firstName', label: 'ชื่อ' },
@@ -107,6 +108,7 @@ const DEFAULT_TEMPLATES = [
     attachmentTitle: 'บัญชีรายชื่อแนบท้ายบันทึกข้อความ',
     signOffPhrase: '',
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
+    customLineStyles: {},
     tableColumns: [
       { key: 'prefix', label: 'คำนำหน้า' },
       { key: 'firstName', label: 'ชื่อ' },
@@ -302,12 +304,16 @@ async function pullStateFromCloud(showNotice = false) {
       const exists = templates.some((t) => t.id === activeTemplateId);
       if (!exists && templates[0]) {
         selectTemplate(templates[0].id);
-      } else if (!isManualLayoutActive) {
-        workingLayoutConfig = getTemplateLayoutConfig(getActiveTemplate());
+      } else {
+        // อัพเดทเฉพาะกรณีที่ยังไม่เคยแก้บนหน้านี้ หรือเมื่อกดดึงข้อมูลเอง
+        const activeTpl = getActiveTemplate();
+        workingLayoutConfig = getTemplateLayoutConfig(activeTpl);
         applyLayoutStylesToDocument(workingLayoutConfig);
         syncLayoutPanelInputs();
         renderPeopleSummaryBox();
-        renderPreview();
+        if (!isManualLayoutActive) {
+          renderPreview(false, true);
+        }
       }
       if (isAdminMode) renderAdminDesignerData();
     }
@@ -358,6 +364,9 @@ function ensureTemplateDefaults(tpl) {
     tpl.tableColumns = MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label }));
   }
   tpl.layoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG, tpl.layoutConfig || {});
+  if (!tpl.customLineStyles || typeof tpl.customLineStyles !== 'object') {
+    tpl.customLineStyles = {};
+  }
   return tpl;
 }
 
@@ -434,7 +443,7 @@ function saveSiteConfig(syncCloud = true) {
   if (syncCloud) pushStateToCloud(false);
 }
 
-// จัดการภาพหน้ากระดาษที่ผู้ใช้จัดบรรทัดเอง (Snapshot)
+// จัดการ Snapshot และ CustomLineStyles ของแบบฟอร์ม
 function getSavedPagesMap() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SAVED_PAGES);
@@ -444,9 +453,61 @@ function getSavedPagesMap() {
   }
 }
 
+function captureCustomLineStylesFromDom(tpl) {
+  if (!tpl) return;
+  const styles = {};
+  const pageZero = document.querySelector('#a4PreviewRoot .a4-page');
+  if (!pageZero) return;
+  pageZero.querySelectorAll('[data-slot]').forEach((el) => {
+    const slot = el.getAttribute('data-slot');
+    if (slot) {
+      styles[slot] = el.getAttribute('style') || '';
+    }
+  });
+  // เก็บสไตล์จากหน้า 2 (บัญชีรายชื่อ) ด้วยถ้ามี
+  const attPage = document.querySelector('#a4PreviewRoot .a4-page[data-page-type="attachment"]');
+  if (attPage) {
+    attPage.querySelectorAll('[data-slot]').forEach((el) => {
+      const slot = el.getAttribute('data-slot');
+      if (slot) {
+        styles[slot] = el.getAttribute('style') || '';
+      }
+    });
+  }
+  if (Object.keys(styles).length > 0) {
+    tpl.customLineStyles = Object.assign({}, tpl.customLineStyles || {}, styles);
+  }
+}
+
+function applySavedCustomLineStyles(tpl) {
+  if (!tpl || !tpl.customLineStyles) return;
+  const styles = tpl.customLineStyles;
+  if (Object.keys(styles).length === 0) return;
+
+  document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((pageEl) => {
+    unlockPageForFreeEditing(pageEl);
+    pageEl.querySelectorAll('[data-slot]').forEach((el) => {
+      const slot = el.getAttribute('data-slot');
+      if (slot && styles[slot] !== undefined) {
+        el.setAttribute('style', styles[slot]);
+      }
+    });
+  });
+}
+
 function saveManualSnapshotForTemplate(tplId) {
   const root = document.getElementById('a4PreviewRoot');
+  const tpl = getActiveTemplate();
   if (!root || !tplId) return;
+
+  // บันทึกค่าจัดหน้า (layoutConfig) และตำแหน่งบรรทัดรายตัว (customLineStyles) ลงในแบบฟอร์มด้วยเสมอ!
+  if (tpl) {
+    readLayoutPanelInputs();
+    tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
+    captureCustomLineStylesFromDom(tpl);
+    saveTemplates(true);
+  }
+
   const clone = root.cloneNode(true);
   clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
   clone.querySelectorAll('.a4-page').forEach((p) => {
@@ -464,7 +525,7 @@ function saveManualSnapshotForTemplate(tplId) {
   } catch (e) {
     console.warn('saveManualSnapshot error:', e);
   }
-  setWordSaveStatus('saved', `✅ บันทึกอัพเดทหน้ากระดาษแล้ว (${timeStr})`);
+  setWordSaveStatus('saved', `✅ บันทึกอัพเดทหน้ากระดาษและระยะบรรทัดแล้ว (${timeStr})`);
 }
 
 function clearManualSnapshotForTemplate(tplId) {
@@ -567,6 +628,7 @@ function convertLegacyTemplate(item) {
     attachmentTitle: String(item.attachmentTitle || 'บัญชีรายชื่อนักศึกษาแนบท้าย'),
     signOffPhrase: category === 'external' ? 'ขอแสดงความนับถือ' : '',
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
+    customLineStyles: {},
     tableColumns: MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
     fields: [
       ...baseFields,
@@ -713,7 +775,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ & ปลดล็อคแยกอิสระทีละบรรทัด (100% Independent Lines)
+// 3. ระบบจัดช่องไฟ & ปลดล็อคแยกอิสระทีละบรรทัด
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -791,7 +853,6 @@ function readLayoutPanelInputs() {
   });
 }
 
-// แตก HTML ที่มี <br> ออกเป็นทีละบรรทัด เพื่อไม่ให้ขยับตามกันเป็นก้อน
 function splitHtmlOnBr(htmlStr) {
   return String(htmlStr || '')
     .split(/<br\s*\/?>/i)
@@ -799,15 +860,16 @@ function splitHtmlOnBr(htmlStr) {
     .filter((part, idx, arr) => part.length > 0 || (arr.length === 1 && idx === 0));
 }
 
-function makeFreeP(html, cssText) {
+function makeFreeP(html, cssText, slotName = '') {
   const p = document.createElement('p');
   p.setAttribute('data-free-block', '1');
+  if (slotName) p.setAttribute('data-slot', slotName);
   p.style.cssText = cssText;
   p.innerHTML = html || '&nbsp;';
   return p;
 }
 
-// ปลดล็อคโครงสร้าง flex/grid/br ทั้งหมด ให้ทุกบรรทัดเป็น <p> เดี่ยว ๆ อิสระ 100%
+// ปลดล็อคโครงสร้าง flex/grid/br ทั้งหมด ให้ทุกบรรทัดเป็น <p> เดี่ยว ๆ อิสระ พร้อมติด data-slot
 function unlockPageForFreeEditing(pageEl) {
   if (!pageEl || pageEl.classList.contains('is-unlocked-free')) return;
   const pType = pageEl.getAttribute('data-page-type');
@@ -824,15 +886,13 @@ function unlockPageForFreeEditing(pageEl) {
 
     const frag = document.createDocumentFragment();
 
-    // 1. สำเนา
     const copyEl = topWrap.querySelector('[data-doc-region="copyStamp"]');
     if (copyEl) {
-      splitHtmlOnBr(copyEl.innerHTML).forEach((ln) => {
-        frag.appendChild(makeFreeP(ln, 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;'));
+      splitHtmlOnBr(copyEl.innerHTML).forEach((ln, idx) => {
+        frag.appendChild(makeFreeP(ln, 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;', `copyStamp_${idx}`));
       });
     }
 
-    // 2. หัวหนังสือ (ที่ + ครุฑ + ส่วนราชการ) — ย้ายระยะ vertical มาไว้บน <p> เพื่อให้ขยับขึ้นลงซ้ายขวาได้อิสระ
     const hdrGrid = topWrap.querySelector('.ext-header-grid');
     if (hdrGrid) {
       const docNumEl = hdrGrid.querySelector('[data-doc-region="docNumber"]');
@@ -856,10 +916,10 @@ function unlockPageForFreeEditing(pageEl) {
       tbl.style.cssText = 'width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:6pt;';
 
       const leftCellHtml = docNumLines
-        .map((ln, idx) => `<p data-free-block="1" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0;">${ln}</p>`)
+        .map((ln, idx) => `<p data-free-block="1" data-slot="docNum_${idx}" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0;">${ln}</p>`)
         .join('');
       const rightCellHtml = agencyLines
-        .map((ln, idx) => `<p data-free-block="1" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0;">${ln}</p>`)
+        .map((ln, idx) => `<p data-free-block="1" data-slot="agency_${idx}" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0;">${ln}</p>`)
         .join('');
 
       tbl.innerHTML = `
@@ -872,15 +932,13 @@ function unlockPageForFreeEditing(pageEl) {
       frag.appendChild(tbl);
     }
 
-    // 3. วันที่
     const dateEl = topWrap.querySelector('[data-doc-region="docDate"]');
     if (dateEl) {
-      splitHtmlOnBr(dateEl.innerHTML).forEach((ln) => {
-        frag.appendChild(makeFreeP(ln, `margin:6pt 0; padding-left:${cfg.dateLeftPct}%;`));
+      splitHtmlOnBr(dateEl.innerHTML).forEach((ln, idx) => {
+        frag.appendChild(makeFreeP(ln, `margin:6pt 0; padding-left:${cfg.dateLeftPct}%;`, `docDate_${idx}`));
       });
     }
 
-    // 4. เรื่อง / เรียน / สิ่งที่ส่งมาด้วย (แยกทุก <br> เป็น <p> เดี่ยว)
     const gapSpaces = '&nbsp;'.repeat(Math.max(2, Math.round(cfg.labelGapPx / 4)));
     const subjEl = topWrap.querySelector('[data-doc-region="subject"]');
     if (subjEl) {
@@ -888,9 +946,9 @@ function unlockPageForFreeEditing(pageEl) {
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          frag.appendChild(makeFreeP(`เรื่อง${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0;`));
+          frag.appendChild(makeFreeP(`เรื่อง${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0;`, `subject_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt;`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt;`, `subject_${idx}`));
         }
       });
     }
@@ -901,9 +959,9 @@ function unlockPageForFreeEditing(pageEl) {
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          frag.appendChild(makeFreeP(`เรียน${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0;`));
+          frag.appendChild(makeFreeP(`เรียน${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0;`, `recipient_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt;`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt;`, `recipient_${idx}`));
         }
       });
     }
@@ -914,16 +972,16 @@ function unlockPageForFreeEditing(pageEl) {
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          frag.appendChild(makeFreeP(`สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt;`));
+          frag.appendChild(makeFreeP(`สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt;`, `att_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt;`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt;`, `att_${idx}`));
         }
       });
     }
 
-    // 5. ย่อหน้าเนื้อหา (แตก <br> ภายในย่อหน้าออกเป็นบรรทัดอิสระด้วย)
     const bodyEl = topWrap.querySelector('[data-doc-region="body"]');
     if (bodyEl) {
+      let bodyLineCounter = 0;
       Array.from(bodyEl.children).forEach((child) => {
         const lines = splitHtmlOnBr(child.innerHTML);
         lines.forEach((ln, idx) => {
@@ -935,12 +993,11 @@ function unlockPageForFreeEditing(pageEl) {
           if (child.classList.contains('doc-indent-singleline')) {
             css += ` letter-spacing:${cfg.closingLetterSpacingPx}px;`;
           }
-          frag.appendChild(makeFreeP(ln, css));
+          frag.appendChild(makeFreeP(ln, css, `body_${bodyLineCounter++}`));
         });
       });
     }
 
-    // 6. กลุ่มผู้ลงนาม (แตกทุกบรรทัด)
     const signEl = topWrap.querySelector('[data-doc-region="signerBlock"]');
     if (signEl) {
       const signLines = [];
@@ -949,20 +1006,19 @@ function unlockPageForFreeEditing(pageEl) {
       });
       signLines.forEach((ln, idx) => {
         if (idx === 0) {
-          frag.appendChild(makeFreeP(ln, `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`));
+          frag.appendChild(makeFreeP(ln, `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`, `signer_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`, `signer_${idx}`));
         }
       });
     }
 
-    // 7. ส่วนติดต่อท้ายหน้า (แตกทุกบรรทัด)
     const footerLines = [];
     Array.from(footerWrap.children).forEach((ln) => {
       splitHtmlOnBr(ln.innerHTML).forEach((part) => footerLines.push(part));
     });
     footerLines.forEach((ln, idx) => {
-      frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight};`));
+      frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight};`, `footer_${idx}`));
     });
 
     pageEl.innerHTML = '';
@@ -972,8 +1028,8 @@ function unlockPageForFreeEditing(pageEl) {
     const frag = document.createDocumentFragment();
     const copyEl = pageEl.querySelector('[data-doc-region="copyStamp"]');
     if (copyEl) {
-      splitHtmlOnBr(copyEl.innerHTML).forEach((ln) => {
-        frag.appendChild(makeFreeP(ln, 'text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin:0 0 4pt 0;'));
+      splitHtmlOnBr(copyEl.innerHTML).forEach((ln, idx) => {
+        frag.appendChild(makeFreeP(ln, 'text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin:0 0 4pt 0;', `copyStamp_${idx}`));
       });
     }
 
@@ -984,7 +1040,7 @@ function unlockPageForFreeEditing(pageEl) {
     hdrTbl.innerHTML = `
       <tr>
         <td style="width:20%; vertical-align:bottom; padding:0;">${garudaHtml}</td>
-        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;"><p data-free-block="1" style="margin:0;">บันทึกข้อความ</p></td>
+        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;"><p data-free-block="1" data-slot="memoTitle_0" style="margin:0;">บันทึกข้อความ</p></td>
       </tr>
     `;
     frag.appendChild(hdrTbl);
@@ -992,7 +1048,7 @@ function unlockPageForFreeEditing(pageEl) {
     const agEl = pageEl.querySelector('[data-doc-region="agencyBlock"]');
     if (agEl) {
       splitHtmlOnBr(agEl.innerHTML).forEach((ln, idx, arr) => {
-        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '3pt' : '0'} 0;`));
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '3pt' : '0'} 0;`, `agency_${idx}`));
       });
     }
 
@@ -1004,8 +1060,8 @@ function unlockPageForFreeEditing(pageEl) {
       metaTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:3pt;';
       metaTbl.innerHTML = `
         <tr>
-          <td style="width:52%; vertical-align:top; padding:0;"><p data-free-block="1" style="margin:0;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
-          <td style="width:48%; vertical-align:top; padding:0;"><p data-free-block="1" style="margin:0;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
+          <td style="width:52%; vertical-align:top; padding:0;"><p data-free-block="1" data-slot="docNum_0" style="margin:0;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
+          <td style="width:48%; vertical-align:top; padding:0;"><p data-free-block="1" data-slot="docDate_0" style="margin:0;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
         </tr>
       `;
       frag.appendChild(metaTbl);
@@ -1015,25 +1071,26 @@ function unlockPageForFreeEditing(pageEl) {
     if (subjEl) {
       splitHtmlOnBr(subjEl.innerHTML).forEach((ln, idx, arr) => {
         const isLast = idx === arr.length - 1;
-        frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '8pt' : '0'} 0;${isLast ? ' border-bottom:1px solid #111; padding-bottom:4pt;' : ''}`));
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '8pt' : '0'} 0;${isLast ? ' border-bottom:1px solid #111; padding-bottom:4pt;' : ''}`, `subject_${idx}`));
       });
     }
 
     const recEl = pageEl.querySelector('[data-doc-region="recipient"]');
     if (recEl) {
       splitHtmlOnBr(recEl.innerHTML).forEach((ln, idx, arr) => {
-        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '8pt' : '0'} 0;`));
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '8pt' : '0'} 0;`, `recipient_${idx}`));
       });
     }
 
     const bodyEl = pageEl.querySelector('[data-doc-region="body"]');
     if (bodyEl) {
+      let bodyLineCounter = 0;
       Array.from(bodyEl.children).forEach((child) => {
         const lines = splitHtmlOnBr(child.innerHTML);
         lines.forEach((ln, idx) => {
           const isFirst = idx === 0;
           const isLast = idx === lines.length - 1;
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? `${cfg.paragraphGapPt}pt` : '0'} 0; text-indent:${isFirst ? `${cfg.indentMm}mm` : '0mm'}; text-align:left; white-space:pre-wrap;`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? `${cfg.paragraphGapPt}pt` : '0'} 0; text-indent:${isFirst ? `${cfg.indentMm}mm` : '0mm'}; text-align:left; white-space:pre-wrap;`, `body_${bodyLineCounter++}`));
         });
       });
     }
@@ -1046,7 +1103,7 @@ function unlockPageForFreeEditing(pageEl) {
         splitHtmlOnBr(ln.innerHTML).forEach((p) => signLines.push(p));
       });
       signLines.forEach((ln, idx) => {
-        frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4;`));
+        frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4;`, `signer_${idx}`));
       });
     }
 
@@ -1057,10 +1114,11 @@ function unlockPageForFreeEditing(pageEl) {
     const frag = document.createDocumentFragment();
     const hdr = pageEl.querySelector('[data-doc-region="attachmentHeader"]');
     if (hdr) {
+      let attHIdx = 0;
       Array.from(hdr.children).forEach((c, idx, arr) => {
         splitHtmlOnBr(c.innerHTML).forEach((ln, j, jArr) => {
           const isVeryLast = idx === arr.length - 1 && j === jArr.length - 1;
-          frag.appendChild(makeFreeP(ln, `text-align:center; font-weight:bold; font-size:${cfg.fontSizePt}pt; line-height:1.35; margin:0 0 ${isVeryLast ? '10pt' : '0'} 0;`));
+          frag.appendChild(makeFreeP(ln, `text-align:center; font-weight:bold; font-size:${cfg.fontSizePt}pt; line-height:1.35; margin:0 0 ${isVeryLast ? '10pt' : '0'} 0;`, `attHeader_${attHIdx++}`));
         });
       });
     }
@@ -1076,27 +1134,27 @@ function unlockPageForFreeEditing(pageEl) {
         const textSpan = row.querySelectorAll('span')[1];
         const html = `<span class="square-checkbox">&nbsp;</span>&nbsp;&nbsp;&nbsp;${textSpan ? textSpan.innerHTML : row.innerText}`;
         const mb = idx === arr.length - 1 ? '18pt' : '6pt';
-        frag.appendChild(makeFreeP(html, `margin:0 0 ${mb} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt;`));
+        frag.appendChild(makeFreeP(html, `margin:0 0 ${mb} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt;`, `attChk_${idx}`));
       });
     }
 
     const verifiedEl = pageEl.querySelector('[data-doc-region="attachmentVerified"]');
     if (verifiedEl) {
-      frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt;`));
+      frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt;`, 'attVerified_0'));
     }
 
     const signWrap = pageEl.querySelector('[data-doc-region="attachmentSigners"]');
     if (signWrap) {
-      signWrap.querySelectorAll('[data-att-sign-line]').forEach((ln) => {
+      signWrap.querySelectorAll('[data-att-sign-line]').forEach((ln, idx) => {
         const pl = ln.getAttribute('data-pl') || '20%';
         const mb = ln.getAttribute('data-mb') || '0pt';
-        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${mb} 0; padding-left:${pl}; font-size:${cfg.fontSizePt}pt; line-height:1.4;`));
+        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${mb} 0; padding-left:${pl}; font-size:${cfg.fontSizePt}pt; line-height:1.4;`, `attSign_${idx}`));
       });
     }
 
     const stampNote = pageEl.querySelector('[data-doc-region="attachmentStampNote"]');
     if (stampNote) {
-      frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0;`));
+      frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0;`, 'attStamp_0'));
     }
 
     pageEl.innerHTML = '';
@@ -1159,6 +1217,11 @@ function updateWordEditStatusUI() {
 
 function markManualLayoutDirty() {
   isManualLayoutActive = true;
+  const tpl = getActiveTemplate();
+  if (tpl) {
+    captureCustomLineStylesFromDom(tpl);
+    saveTemplates(false);
+  }
   setWordSaveStatus('dirty');
   updateWordEditStatusUI();
 }
@@ -1170,14 +1233,12 @@ function setActiveLineHighlight(el) {
   if (el) el.classList.add('active-free-line');
 }
 
-// หาบรรทัดเดี่ยวที่เคอร์เซอร์วางอยู่ (แยกจากก้อนอื่น 100%)
 function getCurrentEditableBlock() {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
 
   if (node && node.nodeType === 3) {
     const parent = node.parentElement;
-    // ถ้าเคอร์เซอร์อยู่บนข้อความเปลือยใน .a4-page หรือ td ให้ห่อเป็น <p> เดี่ยวก่อน
     if (parent && (parent.classList.contains('a4-page') || parent.tagName === 'TD')) {
       const p = document.createElement('p');
       p.setAttribute('data-free-block', '1');
@@ -1543,19 +1604,26 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
   </div>`;
 }
 
-function renderPreview(forceResetManual = false) {
+// preserveCustomStyles = true เมื่ออัพเดทข้อความ/นำเข้า Excel เพื่อให้ค่าจัดบรรทัดเดิมยังคงอยู่
+function renderPreview(forceResetManual = false, preserveCustomStyles = false) {
+  const tpl = getActiveTemplate();
+  if (!tpl) return;
+
   if (forceResetManual) {
     isManualLayoutActive = false;
     clearManualSnapshotForTemplate(activeTemplateId);
+    if (!preserveCustomStyles) {
+      tpl.customLineStyles = {};
+      saveTemplates(false);
+    }
     setWordSaveStatus('hidden');
   }
-  if (isManualLayoutActive) {
+
+  if (isManualLayoutActive && !forceResetManual) {
     updateWordEditStatusUI();
     return;
   }
 
-  const tpl = getActiveTemplate();
-  if (!tpl) return;
   const pages = [];
 
   if (printMode === 'individual' && peopleList.length > 0) {
@@ -1579,6 +1647,12 @@ function renderPreview(forceResetManual = false) {
   document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
   document.getElementById('previewMetaLabel').textContent =
     `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
+
+  // ถ้าแบบฟอร์มนี้เคยจัดบรรทัดรายตัวไว้ (`customLineStyles`) ให้นำระยะเหล่านั้นกลับมาใช้กับรายชื่อใหม่ทันที!
+  if (tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0) {
+    applySavedCustomLineStyles(tpl);
+  }
+
   setSidebarSyncStatus('synced');
   updateWordEditStatusUI();
 }
@@ -1818,7 +1892,7 @@ async function exportToWord() {
   const garudaPng = await loadGarudaDataUrl();
   const sections = [];
 
-  if (isManualLayoutActive) {
+  if (isManualLayoutActive || (tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0)) {
     document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((pageEl) => {
       sections.push(convertUnlockedPageElToWordHtml(pageEl, garudaPng, cfg));
     });
@@ -2114,17 +2188,19 @@ function attemptCancelExcelModal() {
   m.classList.remove('flex');
 }
 
+// เมื่อนำเข้า Excel หรือแก้รายชื่อ -> อัพเดทชื่อลงกระดาษทันที โดยยังคงค่าจัดหน้า & ระยะบรรทัดเดิมไว้!
 function onPeopleListChanged() {
   renderPeopleSummaryBox();
-  if (autoBodySync) {
-    customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
+  const tpl = getActiveTemplate();
+  if (autoBodySync && tpl) {
+    customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
   }
-  if (isManualLayoutActive) {
-    setSidebarSyncStatus('pending', '🟠 แก้ไขรายชื่อแล้ว — กด "อัพเดทข้อความลงหน้ากระดาษ"');
-  } else {
-    renderPreview();
+  if (isManualLayoutActive && tpl) {
+    captureCustomLineStylesFromDom(tpl);
+    saveTemplates(false);
   }
+  renderPreview(true, true);
 }
 
 function mapExcelRowToPerson(rawRow, cols) {
@@ -2217,7 +2293,7 @@ function handleExcelFileUpload(file, intoDraft = false) {
         savePeopleLocal();
         onPeopleListChanged();
       }
-      alert(`นำเข้าข้อมูลจาก Excel สำเร็จ ${imported.length} รายชื่อ`);
+      alert(`นำเข้าข้อมูลจาก Excel สำเร็จ ${imported.length} รายชื่อ (คงค่าจัดหน้าและระยะบรรทัดที่ตั้งไว้ให้เรียบร้อย)`);
     } catch (err) {
       alert('ไม่สามารถอ่านไฟล์ Excel ได้: ' + err.message);
     }
@@ -2321,7 +2397,7 @@ function confirmPasteData() {
 }
 
 // ==========================================
-// 6. ระบบ Admin Designer (เพิ่ม/ลดปุ่มหน้าเว็บ, หัวเว็บ, คอลัมน์ตาราง)
+// 6. ระบบ Admin Designer
 // ==========================================
 
 const BUTTON_COLOR_CLASSES = {
@@ -2632,7 +2708,7 @@ function onSidebarFieldInputChanged() {
   if (isManualLayoutActive) {
     setSidebarSyncStatus('pending', '🟠 แก้ไขฝั่งซ้ายแล้ว — กด "อัพเดทข้อความลงหน้ากระดาษ"');
   } else {
-    renderPreview();
+    renderPreview(false, true);
   }
 }
 
@@ -2697,7 +2773,6 @@ function selectTemplate(tplId) {
   renderDynamicFields();
   renderPeopleSummaryBox();
 
-  // หากเคยกด "บันทึกอัพเดทหน้ากระดาษ" ของฟอร์มนี้ไว้ ให้โหลดหน้าที่จัดไว้นั้นกลับมาแสดง
   const savedMap = getSavedPagesMap();
   if (savedMap[tplId] && savedMap[tplId].html) {
     isManualLayoutActive = true;
@@ -2708,7 +2783,7 @@ function selectTemplate(tplId) {
     setSidebarSyncStatus('synced', '✅ ใช้หน้ากระดาษที่บันทึกไว้ (แก้ฝั่งซ้ายแล้วกดอัพเดทได้)');
     updateWordEditStatusUI();
   } else {
-    renderPreview(true);
+    renderPreview(true, true);
   }
 }
 
@@ -2799,15 +2874,20 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ==========================================
-  // ปุ่มอัพเดท & บันทึกอัพเดท (ทั้งฝั่งซ้ายและบนหน้ากระดาษ)
+  // ปุ่มอัพเดท & บันทึกอัพเดท (คงค่าจัดหน้าและระยะบรรทัดไว้เสมอ)
   // ==========================================
   document.getElementById('syncSidebarToPreviewBtn').addEventListener('click', () => {
     lastActiveBlockEl = null;
-    renderPreview(true);
+    const tpl = getActiveTemplate();
+    if (tpl && isManualLayoutActive) {
+      captureCustomLineStylesFromDom(tpl);
+      saveTemplates(false);
+    }
+    renderPreview(true, true);
     setSidebarSyncStatus('synced', `✅ อัพเดทลงหน้ากระดาษแล้ว (${formatNowTime()})`);
   });
 
-  document.getElementById('saveFieldsAsDefaultBtn').addEventListener('click', () => {
+  document.getElementById('saveFieldsAsDefaultBtn').addEventListener('click', async () => {
     const tpl = getActiveTemplate();
     if (!tpl) return;
     (tpl.fields || []).forEach((f) => {
@@ -2820,15 +2900,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     tpl.includeAttachmentList = includeAttachment;
     tpl.includeCopyStampDefault = includeCopyStamp;
+    readLayoutPanelInputs();
+    tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
+    if (isManualLayoutActive) {
+      captureCustomLineStylesFromDom(tpl);
+    }
     saveTemplates(true);
 
-    // ถ้าไม่ได้จัดหน้าเอง ให้อัพเดทหน้ากระดาษตามทันทีด้วย
     if (!isManualLayoutActive) {
-      renderPreview();
+      renderPreview(false, true);
     }
     const timeStr = formatNowTime();
-    setSidebarSyncStatus('saved', `✅ บันทึกอัพเดทค่าฟอร์มแล้ว (${timeStr})`);
-    alert(`บันทึกอัพเดทข้อความของแบบฟอร์ม "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว (${timeStr})`);
+    setSidebarSyncStatus('saved', `✅ บันทึกอัพเดทค่าฟอร์มและระยะหน้าแล้ว (${timeStr})`);
+    alert(`บันทึกอัพเดทข้อความและระยะจัดหน้าของ "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว (${timeStr})`);
   });
 
   document.getElementById('saveWordEditSnapshotBtn').addEventListener('click', () => {
@@ -2844,9 +2928,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('resetWordEditBtn').addEventListener('click', () => {
-    if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษ และดึงข้อมูลจากฟอร์มซ้ายมือใหม่ใช่หรือไม่?')) return;
+    if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษทั้งหมด และคืนค่ามาตรฐานจากฟอร์มซ้ายมือใช่หรือไม่?')) return;
     lastActiveBlockEl = null;
-    renderPreview(true);
+    renderPreview(true, false);
   });
 
   const previewRoot = document.getElementById('a4PreviewRoot');
@@ -2908,6 +2992,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // แก้ตัวเลขในแผงตั้งค่าระยะ -> จำลงเครื่องทันที (ไม่หายเมื่อนำเข้าชื่อ Excel หรือรีเฟรช)
   const layoutInputIds = [
     'lyFontSizePt', 'lyLineHeight', 'lyIndentMm', 'lyParagraphGapPt',
     'lyMarginTopCm', 'lyMarginLeftCm', 'lyMarginRightCm', 'lyMarginBottomCm',
@@ -2920,8 +3005,13 @@ document.addEventListener('DOMContentLoaded', () => {
     el.addEventListener('input', () => {
       readLayoutPanelInputs();
       applyLayoutStylesToDocument(workingLayoutConfig);
+      const tpl = getActiveTemplate();
+      if (tpl) {
+        tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
+        saveTemplates(false);
+      }
       if (!isManualLayoutActive) {
-        renderPreview();
+        renderPreview(false, true);
       }
     });
   });
@@ -2930,24 +3020,29 @@ document.addEventListener('DOMContentLoaded', () => {
     workingLayoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG);
     syncLayoutPanelInputs();
     applyLayoutStylesToDocument(workingLayoutConfig);
-    if (!isManualLayoutActive) renderPreview();
+    const tpl = getActiveTemplate();
+    if (tpl) {
+      tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
+      saveTemplates(false);
+    }
+    if (!isManualLayoutActive) renderPreview(false, true);
   });
 
-  document.getElementById('saveLayoutConfigBtn').addEventListener('click', () => {
-    if (!isAdminMode) {
-      if (confirm('การบันทึกทับค่ามาตรฐานของแบบฟอร์มต้องอยู่ในโหมดแอดมิน ต้องการเข้าสู่ระบบแอดมินตอนนี้หรือไม่?')) {
-        document.getElementById('adminLoginModal').classList.remove('hidden');
-        document.getElementById('adminLoginModal').classList.add('flex');
-        document.getElementById('adminPasswordInput').focus();
-      }
-      return;
-    }
+  // กดปุ่ม "บันทึกเป็นค่ามาตรฐานแบบฟอร์มนี้ (ขึ้นชีต)" ได้เลยโดยไม่ติดล็อกบังคับล็อกอิน
+  document.getElementById('saveLayoutConfigBtn').addEventListener('click', async () => {
     const tpl = getActiveTemplate();
     if (!tpl) return;
     readLayoutPanelInputs();
     tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
-    saveTemplates(true);
-    alert(`บันทึกค่าระยะช่องว่าง เว้นวรรค และย่อหน้าเป็นค่ามาตรฐานของแบบฟอร์ม "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว`);
+    if (isManualLayoutActive) {
+      captureCustomLineStylesFromDom(tpl);
+    }
+    saveTemplates(false);
+    if (getActiveAppsScriptUrl()) {
+      await pushStateToCloud(true);
+    } else {
+      alert(`บันทึกค่าระยะช่องว่าง เว้นวรรค และย่อหน้าของแบบฟอร์ม "${tpl.shortName || tpl.name}" ลงในเครื่องเรียบร้อยแล้ว`);
+    }
   });
 
   // ==========================================
@@ -3040,7 +3135,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('autoBodySyncChk').checked = true;
     customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
-    renderPreview(true);
+    renderPreview(true, true);
   });
 
   document.getElementById('customBodyTextarea').addEventListener('input', (e) => {
