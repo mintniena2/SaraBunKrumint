@@ -1,19 +1,20 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
 // - ตารางป๊อปอัพ Excel + ป้องกันกดพลาดขณะกรอกไม่ครบ
-// - โหมดจัดบรรทัดอิสระบนหน้ากระดาษ A4 เหมือน Word (ปลดล็อค flex/grid ทุกบรรทัด)
-// - แผงแอดมินปรับช่องว่าง เว้นวรรค ย่อหน้า ขอบกระดาษ และบันทึกเป็นค่ามาตรฐานถาวร
+// - แยกทุกบรรทัดเป็นอิสระ 100% (แตกทุก <br/> และปลดล็อค flex/grid ทั้งหน้า 1 และหน้า 2)
+// - มีปุ่มอัพเดทข้อความจากฝั่งซ้ายลงหน้ากระดาษ + ปุ่มบันทึกอัพเดทพร้อมแสดงเวลาชัดเจน
 // - เชื่อมต่อ Google Sheets (Apps Script) เพื่อซิงค์ข้อมูลข้ามเครื่องไม่สูญหาย
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
 const STORAGE_KEY_SITE = 'sarabun_krumint_site_config_v3';
 const STORAGE_KEY_PEOPLE = 'sarabun_krumint_people_v1';
+const STORAGE_KEY_SAVED_PAGES = 'sarabun_krumint_saved_pages_v1';
 const STORAGE_KEY_APPS_SCRIPT_URL = 'sarabun_krumint_apps_script_url_v1';
 const GARUDA_SRC = './garuda.png';
 
 // 👉 นำ Web App URL ที่ Deploy จาก Google Apps Script มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติ:
-const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwYyDF0mzJbW_X2S02RhQcLuGkG8b-Bar727bA2vltM5QlsYhcHpbrCn7zk_q1auh12/exec';
+const DEFAULT_APPS_SCRIPT_URL = '';
 
 const DEFAULT_LAYOUT_CONFIG = {
   fontSizePt: 16,
@@ -134,7 +135,7 @@ const DEFAULT_TEMPLATES = [
 
 const DEFAULT_SITE_CONFIG = {
   siteTitle: 'ระบบสร้างเอกสารราชการอัจฉริยะ',
-  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดบนหน้ากระดาษได้อย่างอิสระทุกจุดเหมือน Word',
+  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดแยกอิสระทีละบรรทัดเหมือน Word',
   bannerText: '',
   adminPassword: 'admin1234',
   buttons: [
@@ -204,6 +205,10 @@ let isManualLayoutActive = false;
 let isLayoutPanelOpen = false;
 let currentZoomScale = 0.78;
 let lastActiveBlockEl = null;
+
+function formatNowTime() {
+  return new Date().toLocaleTimeString('th-TH', { hour12: false });
+}
 
 // ==========================================
 // 1. การจัดการข้อมูล & Google Sheets Apps Script Sync
@@ -277,7 +282,6 @@ async function pullStateFromCloud(showNotice = false) {
       throw new Error((data && data.error) || 'รูปแบบข้อมูลตอบกลับไม่ถูกต้อง');
     }
 
-    // ถ้าชีตยังว่างเปล่าอยู่ ให้ส่งค่าเริ่มต้นของระบบขึ้นชีตทันที
     if (!data.siteConfig && !data.templates) {
       await pushStateToCloud(false);
       updateSyncBadge('connected', '🟢 เชื่อมต่อ Google Sheets แล้ว');
@@ -325,7 +329,6 @@ async function pushStateToCloud(showNotice = false) {
 
   updateSyncBadge('syncing', '⏳ กำลังบันทึกขึ้นชีต...');
   try {
-    // ใช้ text/plain เพื่อหลีกเลี่ยง CORS preflight (OPTIONS) กับ Google Apps Script
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -429,6 +432,83 @@ function saveSiteConfig(syncCloud = true) {
   }
   applySiteConfigToUI();
   if (syncCloud) pushStateToCloud(false);
+}
+
+// จัดการภาพหน้ากระดาษที่ผู้ใช้จัดบรรทัดเอง (Snapshot)
+function getSavedPagesMap() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SAVED_PAGES);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveManualSnapshotForTemplate(tplId) {
+  const root = document.getElementById('a4PreviewRoot');
+  if (!root || !tplId) return;
+  const clone = root.cloneNode(true);
+  clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
+  clone.querySelectorAll('.a4-page').forEach((p) => {
+    p.removeAttribute('contenteditable');
+    p.classList.remove('is-word-editing');
+  });
+  const map = getSavedPagesMap();
+  const timeStr = formatNowTime();
+  map[tplId] = {
+    html: clone.innerHTML,
+    savedAt: timeStr
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(map));
+  } catch (e) {
+    console.warn('saveManualSnapshot error:', e);
+  }
+  setWordSaveStatus('saved', `✅ บันทึกอัพเดทหน้ากระดาษแล้ว (${timeStr})`);
+}
+
+function clearManualSnapshotForTemplate(tplId) {
+  if (!tplId) return;
+  const map = getSavedPagesMap();
+  if (map[tplId]) {
+    delete map[tplId];
+    try {
+      localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(map));
+    } catch (e) {
+      console.warn('clearManualSnapshot error:', e);
+    }
+  }
+}
+
+function setSidebarSyncStatus(state, text) {
+  const badge = document.getElementById('sidebarSyncStatusBadge');
+  if (!badge) return;
+  if (state === 'pending') {
+    badge.textContent = text || '🟠 แก้ไขฝั่งซ้ายแล้ว — กดปุ่มอัพเดท';
+    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300';
+  } else if (state === 'saved') {
+    badge.textContent = text || `✅ บันทึกอัพเดทค่าฟอร์มแล้ว (${formatNowTime()})`;
+    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+  } else {
+    badge.textContent = text || `✅ อัพเดทตรงกับหน้ากระดาษแล้ว (${formatNowTime()})`;
+    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+  }
+}
+
+function setWordSaveStatus(state, text) {
+  const badge = document.getElementById('wordSaveStatusBadge');
+  if (!badge) return;
+  if (state === 'dirty') {
+    badge.textContent = text || '🟡 มีการแก้ไขบนกระดาษ (ยังไม่กดบันทึกอัพเดท)';
+    badge.className = 'text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full';
+    badge.classList.remove('hidden');
+  } else if (state === 'saved') {
+    badge.textContent = text || `✅ บันทึกอัพเดทหน้ากระดาษแล้ว (${formatNowTime()})`;
+    badge.className = 'text-[11px] font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full';
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
 }
 
 // ==========================================
@@ -633,7 +713,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ & ปลดล็อคจัดบรรทัดอิสระ (Free-Flow Word Editor)
+// 3. ระบบจัดช่องไฟ & ปลดล็อคแยกอิสระทีละบรรทัด (100% Independent Lines)
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -711,145 +791,178 @@ function readLayoutPanelInputs() {
   });
 }
 
-// ปลดล็อคโครงสร้าง flex/grid ของหน้ากระดาษให้เป็นบรรทัด <p> อิสระ 100% ขยับได้ทุกจุด
+// แตก HTML ที่มี <br> ออกเป็นทีละบรรทัด เพื่อไม่ให้ขยับตามกันเป็นก้อน
+function splitHtmlOnBr(htmlStr) {
+  return String(htmlStr || '')
+    .split(/<br\s*\/?>/i)
+    .map((part) => part.trim())
+    .filter((part, idx, arr) => part.length > 0 || (arr.length === 1 && idx === 0));
+}
+
+function makeFreeP(html, cssText) {
+  const p = document.createElement('p');
+  p.setAttribute('data-free-block', '1');
+  p.style.cssText = cssText;
+  p.innerHTML = html || '&nbsp;';
+  return p;
+}
+
+// ปลดล็อคโครงสร้าง flex/grid/br ทั้งหมด ให้ทุกบรรทัดเป็น <p> เดี่ยว ๆ อิสระ 100%
 function unlockPageForFreeEditing(pageEl) {
   if (!pageEl || pageEl.classList.contains('is-unlocked-free')) return;
   const pType = pageEl.getAttribute('data-page-type');
   const cfg = workingLayoutConfig;
+  const scale = Math.max(0.2, currentZoomScale || 1);
 
   if (pType === 'external' && pageEl.children.length >= 2) {
     const topWrap = pageEl.children[0];
     const footerWrap = pageEl.children[1];
 
-    // คำนวณช่องว่างจริงระหว่างเนื้อหาบนกับส่วนท้ายก่อนปลด flex
     const r0 = topWrap.getBoundingClientRect();
     const r1 = footerWrap.getBoundingClientRect();
-    const scale = Math.max(0.2, currentZoomScale || 1);
-    const measuredGapPx = Math.max(24, Math.round((r1.top - r0.bottom) / scale));
+    const measuredGapPx = Math.max(20, Math.round((r1.top - r0.bottom) / scale));
 
     const frag = document.createDocumentFragment();
 
-    // 1. สำเนา (ถ้ามี)
+    // 1. สำเนา
     const copyEl = topWrap.querySelector('[data-doc-region="copyStamp"]');
     if (copyEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;';
-      p.innerHTML = copyEl.innerHTML;
-      frag.appendChild(p);
+      splitHtmlOnBr(copyEl.innerHTML).forEach((ln) => {
+        frag.appendChild(makeFreeP(ln, 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;'));
+      });
     }
 
-    // 2. หัวหนังสือ (ที่ + ครุฑ + ส่วนราชการ) แปลงเป็น <table> เพื่อให้จัดง่ายและเข้า Word ได้ตรง
+    // 2. หัวหนังสือ (ที่ + ครุฑ + ส่วนราชการ) — ย้ายระยะ vertical มาไว้บน <p> เพื่อให้ขยับขึ้นลงซ้ายขวาได้อิสระ
     const hdrGrid = topWrap.querySelector('.ext-header-grid');
     if (hdrGrid) {
-      const docNumHtml = hdrGrid.querySelector('[data-doc-region="docNumber"]')?.innerHTML || '';
+      const docNumEl = hdrGrid.querySelector('[data-doc-region="docNumber"]');
+      const hdrRect = hdrGrid.getBoundingClientRect();
+      const docNumRect = docNumEl ? docNumEl.getBoundingClientRect() : hdrRect;
+      const docNumLines = docNumEl ? splitHtmlOnBr(docNumEl.innerHTML) : [''];
+      const docNumTopPx = Math.max(0, Math.round((docNumRect.bottom - hdrRect.top) / scale) - 24);
+
       const garudaHtml = hdrGrid.querySelector('img')?.outerHTML || '';
+
       const agencyEl = hdrGrid.querySelector('[data-doc-region="agencyBlock"]');
-      const agencyLines = agencyEl ? Array.from(agencyEl.children).map((c) => c.innerHTML) : [];
+      const agencyLines = [];
+      if (agencyEl) {
+        Array.from(agencyEl.children).forEach((child) => {
+          splitHtmlOnBr(child.innerHTML).forEach((ln) => agencyLines.push(ln));
+        });
+      }
 
       const tbl = document.createElement('table');
       tbl.setAttribute('data-free-header-table', '1');
       tbl.style.cssText = 'width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:6pt;';
+
+      const leftCellHtml = docNumLines
+        .map((ln, idx) => `<p data-free-block="1" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0;">${ln}</p>`)
+        .join('');
+      const rightCellHtml = agencyLines
+        .map((ln, idx) => `<p data-free-block="1" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0;">${ln}</p>`)
+        .join('');
+
       tbl.innerHTML = `
         <tr>
-          <td style="width:37.5%; vertical-align:bottom; padding:0 4pt 2pt 0;"><p data-free-block="1" style="margin:0;">${docNumHtml}</p></td>
+          <td style="width:37.5%; vertical-align:top; padding:0 4pt 0 0;">${leftCellHtml}</td>
           <td style="width:18.75%; text-align:center; vertical-align:top; padding:0;">${garudaHtml}</td>
-          <td style="width:43.75%; vertical-align:top; padding:${cfg.agencyTopCm}cm 0 0 4pt; line-height:1.24;">
-            ${agencyLines.map((ln) => `<p data-free-block="1" style="margin:0;">${ln}</p>`).join('')}
-          </td>
+          <td style="width:43.75%; vertical-align:top; padding:0 0 0 4pt; line-height:1.24;">${rightCellHtml}</td>
         </tr>
       `;
       frag.appendChild(tbl);
     }
 
-    // 3. วันที่ -> บรรทัดอิสระ
+    // 3. วันที่
     const dateEl = topWrap.querySelector('[data-doc-region="docDate"]');
     if (dateEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = `margin:6pt 0; padding-left:${cfg.dateLeftPct}%;`;
-      p.innerHTML = dateEl.innerHTML;
-      frag.appendChild(p);
+      splitHtmlOnBr(dateEl.innerHTML).forEach((ln) => {
+        frag.appendChild(makeFreeP(ln, `margin:6pt 0; padding-left:${cfg.dateLeftPct}%;`));
+      });
     }
 
-    // 4. เรื่อง / เรียน / สิ่งที่ส่งมาด้วย -> บรรทัดอิสระ ไม่มี flexbox กัก
+    // 4. เรื่อง / เรียน / สิ่งที่ส่งมาด้วย (แยกทุก <br> เป็น <p> เดี่ยว)
     const gapSpaces = '&nbsp;'.repeat(Math.max(2, Math.round(cfg.labelGapPx / 4)));
     const subjEl = topWrap.querySelector('[data-doc-region="subject"]');
     if (subjEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'margin:0 0 4pt 0;';
-      p.innerHTML = `เรื่อง${gapSpaces}${subjEl.innerHTML}`;
-      frag.appendChild(p);
+      const lines = splitHtmlOnBr(subjEl.innerHTML);
+      lines.forEach((ln, idx) => {
+        const isLast = idx === lines.length - 1;
+        if (idx === 0) {
+          frag.appendChild(makeFreeP(`เรื่อง${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0;`));
+        } else {
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt;`));
+        }
+      });
     }
 
     const recEl = topWrap.querySelector('[data-doc-region="recipient"]');
     if (recEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'margin:0 0 4pt 0;';
-      p.innerHTML = `เรียน${gapSpaces}${recEl.innerHTML}`;
-      frag.appendChild(p);
+      const lines = splitHtmlOnBr(recEl.innerHTML);
+      lines.forEach((ln, idx) => {
+        const isLast = idx === lines.length - 1;
+        if (idx === 0) {
+          frag.appendChild(makeFreeP(`เรียน${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0;`));
+        } else {
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt;`));
+        }
+      });
     }
 
     const attEl = topWrap.querySelector('[data-doc-region="attachments"]');
     if (attEl) {
-      const lines = attEl.innerHTML.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
+      const lines = splitHtmlOnBr(attEl.innerHTML);
       lines.forEach((ln, idx) => {
-        const p = document.createElement('p');
-        p.setAttribute('data-free-block', '1');
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          p.style.cssText = `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt;`;
-          p.innerHTML = `สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`;
+          frag.appendChild(makeFreeP(`สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt;`));
         } else {
-          p.style.cssText = `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt;`;
-          p.innerHTML = ln;
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt;`));
         }
-        frag.appendChild(p);
       });
     }
 
-    // 5. ย่อหน้าเนื้อหา -> บรรทัดอิสระทุกย่อหน้า
+    // 5. ย่อหน้าเนื้อหา (แตก <br> ภายในย่อหน้าออกเป็นบรรทัดอิสระด้วย)
     const bodyEl = topWrap.querySelector('[data-doc-region="body"]');
     if (bodyEl) {
       Array.from(bodyEl.children).forEach((child) => {
-        const p = document.createElement('p');
-        p.setAttribute('data-free-block', '1');
-        p.style.cssText = `margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; text-align:left; white-space:pre-wrap;`;
-        if (child.classList.contains('doc-indent-singleline')) {
-          p.style.letterSpacing = `${cfg.closingLetterSpacingPx}px`;
-        }
-        p.innerHTML = child.innerHTML;
-        frag.appendChild(p);
+        const lines = splitHtmlOnBr(child.innerHTML);
+        lines.forEach((ln, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === lines.length - 1;
+          const indentVal = isFirst ? `${cfg.indentMm}mm` : '0mm';
+          const mbVal = isLast ? `${cfg.paragraphGapPt}pt` : '0';
+          let css = `margin:0 0 ${mbVal} 0; text-indent:${indentVal}; text-align:left; white-space:pre-wrap;`;
+          if (child.classList.contains('doc-indent-singleline')) {
+            css += ` letter-spacing:${cfg.closingLetterSpacingPx}px;`;
+          }
+          frag.appendChild(makeFreeP(ln, css));
+        });
       });
     }
 
-    // 6. กลุ่มผู้ลงนาม -> แยกเป็นบรรทัดอิสระทุกบรรทัด
+    // 6. กลุ่มผู้ลงนาม (แตกทุกบรรทัด)
     const signEl = topWrap.querySelector('[data-doc-region="signerBlock"]');
     if (signEl) {
-      const signLines = Array.from(signEl.children);
+      const signLines = [];
+      Array.from(signEl.children).forEach((ln) => {
+        splitHtmlOnBr(ln.innerHTML).forEach((part) => signLines.push(part));
+      });
       signLines.forEach((ln, idx) => {
-        const p = document.createElement('p');
-        p.setAttribute('data-free-block', '1');
         if (idx === 0) {
-          p.style.cssText = `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`;
+          frag.appendChild(makeFreeP(ln, `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`));
         } else {
-          p.style.cssText = `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`;
+          frag.appendChild(makeFreeP(ln, `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3;`));
         }
-        p.innerHTML = ln.innerHTML;
-        frag.appendChild(p);
       });
     }
 
-    // 7. ส่วนติดต่อท้ายหน้า -> บรรทัดอิสระ พร้อมคงระยะห่างเดิมไว้แล้วขยับขึ้น/ลงได้
-    const footerLines = Array.from(footerWrap.children);
+    // 7. ส่วนติดต่อท้ายหน้า (แตกทุกบรรทัด)
+    const footerLines = [];
+    Array.from(footerWrap.children).forEach((ln) => {
+      splitHtmlOnBr(ln.innerHTML).forEach((part) => footerLines.push(part));
+    });
     footerLines.forEach((ln, idx) => {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight};`;
-      p.innerHTML = ln.innerHTML;
-      frag.appendChild(p);
+      frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight};`));
     });
 
     pageEl.innerHTML = '';
@@ -859,11 +972,9 @@ function unlockPageForFreeEditing(pageEl) {
     const frag = document.createDocumentFragment();
     const copyEl = pageEl.querySelector('[data-doc-region="copyStamp"]');
     if (copyEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin:0 0 4pt 0;';
-      p.innerHTML = copyEl.innerHTML;
-      frag.appendChild(p);
+      splitHtmlOnBr(copyEl.innerHTML).forEach((ln) => {
+        frag.appendChild(makeFreeP(ln, 'text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin:0 0 4pt 0;'));
+      });
     }
 
     const garudaHtml = pageEl.querySelector('img')?.outerHTML || '';
@@ -873,18 +984,16 @@ function unlockPageForFreeEditing(pageEl) {
     hdrTbl.innerHTML = `
       <tr>
         <td style="width:20%; vertical-align:bottom; padding:0;">${garudaHtml}</td>
-        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;">บันทึกข้อความ</td>
+        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;"><p data-free-block="1" style="margin:0;">บันทึกข้อความ</p></td>
       </tr>
     `;
     frag.appendChild(hdrTbl);
 
     const agEl = pageEl.querySelector('[data-doc-region="agencyBlock"]');
     if (agEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'margin:0 0 3pt 0;';
-      p.innerHTML = agEl.innerHTML;
-      frag.appendChild(p);
+      splitHtmlOnBr(agEl.innerHTML).forEach((ln, idx, arr) => {
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '3pt' : '0'} 0;`));
+      });
     }
 
     const docNumEl = pageEl.querySelector('[data-doc-region="docNumber"]');
@@ -895,8 +1004,8 @@ function unlockPageForFreeEditing(pageEl) {
       metaTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:3pt;';
       metaTbl.innerHTML = `
         <tr>
-          <td style="width:52%; padding:0;"><p data-free-block="1" style="margin:0;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
-          <td style="width:48%; padding:0;"><p data-free-block="1" style="margin:0;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
+          <td style="width:52%; vertical-align:top; padding:0;"><p data-free-block="1" style="margin:0;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
+          <td style="width:48%; vertical-align:top; padding:0;"><p data-free-block="1" style="margin:0;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
         </tr>
       `;
       frag.appendChild(metaTbl);
@@ -904,43 +1013,90 @@ function unlockPageForFreeEditing(pageEl) {
 
     const subjEl = pageEl.querySelector('[data-doc-region="subject"]');
     if (subjEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'margin:0 0 8pt 0; border-bottom:1px solid #111; padding-bottom:4pt;';
-      p.innerHTML = subjEl.innerHTML;
-      frag.appendChild(p);
+      splitHtmlOnBr(subjEl.innerHTML).forEach((ln, idx, arr) => {
+        const isLast = idx === arr.length - 1;
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '8pt' : '0'} 0;${isLast ? ' border-bottom:1px solid #111; padding-bottom:4pt;' : ''}`));
+      });
     }
 
     const recEl = pageEl.querySelector('[data-doc-region="recipient"]');
     if (recEl) {
-      const p = document.createElement('p');
-      p.setAttribute('data-free-block', '1');
-      p.style.cssText = 'margin:0 0 8pt 0;';
-      p.innerHTML = recEl.innerHTML;
-      frag.appendChild(p);
+      splitHtmlOnBr(recEl.innerHTML).forEach((ln, idx, arr) => {
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '8pt' : '0'} 0;`));
+      });
     }
 
     const bodyEl = pageEl.querySelector('[data-doc-region="body"]');
     if (bodyEl) {
       Array.from(bodyEl.children).forEach((child) => {
-        const p = document.createElement('p');
-        p.setAttribute('data-free-block', '1');
-        p.style.cssText = `margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; text-align:left; white-space:pre-wrap;`;
-        p.innerHTML = child.innerHTML;
-        frag.appendChild(p);
+        const lines = splitHtmlOnBr(child.innerHTML);
+        lines.forEach((ln, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === lines.length - 1;
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? `${cfg.paragraphGapPt}pt` : '0'} 0; text-indent:${isFirst ? `${cfg.indentMm}mm` : '0mm'}; text-align:left; white-space:pre-wrap;`));
+        });
       });
     }
 
     const signEl = pageEl.querySelector('[data-doc-region="signerBlock"]');
     if (signEl) {
       const leftPct = Math.max(25, cfg.signLeftPct + 15);
-      Array.from(signEl.children).forEach((ln, idx) => {
-        const p = document.createElement('p');
-        p.setAttribute('data-free-block', '1');
-        p.style.cssText = `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4;`;
-        p.innerHTML = ln.innerHTML;
-        frag.appendChild(p);
+      const signLines = [];
+      Array.from(signEl.children).forEach((ln) => {
+        splitHtmlOnBr(ln.innerHTML).forEach((p) => signLines.push(p));
       });
+      signLines.forEach((ln, idx) => {
+        frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4;`));
+      });
+    }
+
+    pageEl.innerHTML = '';
+    pageEl.appendChild(frag);
+    pageEl.classList.add('is-unlocked-free');
+  } else if (pType === 'attachment') {
+    const frag = document.createDocumentFragment();
+    const hdr = pageEl.querySelector('[data-doc-region="attachmentHeader"]');
+    if (hdr) {
+      Array.from(hdr.children).forEach((c, idx, arr) => {
+        splitHtmlOnBr(c.innerHTML).forEach((ln, j, jArr) => {
+          const isVeryLast = idx === arr.length - 1 && j === jArr.length - 1;
+          frag.appendChild(makeFreeP(ln, `text-align:center; font-weight:bold; font-size:${cfg.fontSizePt}pt; line-height:1.35; margin:0 0 ${isVeryLast ? '10pt' : '0'} 0;`));
+        });
+      });
+    }
+
+    const tbl = pageEl.querySelector('table');
+    if (tbl) {
+      frag.appendChild(tbl.cloneNode(true));
+    }
+
+    const chkWrap = pageEl.querySelector('[data-doc-region="attachmentCheckboxes"]');
+    if (chkWrap) {
+      Array.from(chkWrap.children).forEach((row, idx, arr) => {
+        const textSpan = row.querySelectorAll('span')[1];
+        const html = `<span class="square-checkbox">&nbsp;</span>&nbsp;&nbsp;&nbsp;${textSpan ? textSpan.innerHTML : row.innerText}`;
+        const mb = idx === arr.length - 1 ? '18pt' : '6pt';
+        frag.appendChild(makeFreeP(html, `margin:0 0 ${mb} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt;`));
+      });
+    }
+
+    const verifiedEl = pageEl.querySelector('[data-doc-region="attachmentVerified"]');
+    if (verifiedEl) {
+      frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt;`));
+    }
+
+    const signWrap = pageEl.querySelector('[data-doc-region="attachmentSigners"]');
+    if (signWrap) {
+      signWrap.querySelectorAll('[data-att-sign-line]').forEach((ln) => {
+        const pl = ln.getAttribute('data-pl') || '20%';
+        const mb = ln.getAttribute('data-mb') || '0pt';
+        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${mb} 0; padding-left:${pl}; font-size:${cfg.fontSizePt}pt; line-height:1.4;`));
+      });
+    }
+
+    const stampNote = pageEl.querySelector('[data-doc-region="attachmentStampNote"]');
+    if (stampNote) {
+      frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0;`));
     }
 
     pageEl.innerHTML = '';
@@ -953,20 +1109,31 @@ function unlockPageForFreeEditing(pageEl) {
 
 function updateWordEditStatusUI() {
   const toggleBtn = document.getElementById('toggleWordEditBtn');
+  const saveSnapBtn = document.getElementById('saveWordEditSnapshotBtn');
   const ribbon = document.getElementById('wordRibbon');
   const resetBtn = document.getElementById('resetWordEditBtn');
   const editedBadge = document.getElementById('editedLayoutBadge');
 
   if (isWordEditMode) {
+    try {
+      document.execCommand('defaultParagraphSeparator', false, 'p');
+    } catch { /* ignore */ }
     toggleBtn.textContent = '✅ จบโหมดจัดบรรทัด (ล็อกหน้ากระดาษ)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.remove('hidden');
     ribbon.classList.add('flex');
+    saveSnapBtn.classList.remove('hidden');
   } else {
     toggleBtn.textContent = '✏️ จัดบรรทัดอิสระบนหน้ากระดาษ (เหมือน Word)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.add('hidden');
     ribbon.classList.remove('flex');
+    if (isManualLayoutActive) {
+      saveSnapBtn.classList.remove('hidden');
+    } else {
+      saveSnapBtn.classList.add('hidden');
+    }
+    document.querySelectorAll('#a4PreviewRoot .active-free-line').forEach((el) => el.classList.remove('active-free-line'));
   }
 
   if (isManualLayoutActive) {
@@ -991,34 +1158,65 @@ function updateWordEditStatusUI() {
 }
 
 function markManualLayoutDirty() {
-  if (!isManualLayoutActive) {
-    isManualLayoutActive = true;
-    updateWordEditStatusUI();
-  }
+  isManualLayoutActive = true;
+  setWordSaveStatus('dirty');
+  updateWordEditStatusUI();
 }
 
-// หาบรรทัด/บล็อกปัจจุบันที่เคอร์เซอร์วางอยู่ (เพื่อใช้ปุ่ม ซ้าย/ขวา/ย่อหน้า/ย้ายขึ้นลง)
+function setActiveLineHighlight(el) {
+  document.querySelectorAll('#a4PreviewRoot .active-free-line').forEach((prev) => {
+    if (prev !== el) prev.classList.remove('active-free-line');
+  });
+  if (el) el.classList.add('active-free-line');
+}
+
+// หาบรรทัดเดี่ยวที่เคอร์เซอร์วางอยู่ (แยกจากก้อนอื่น 100%)
 function getCurrentEditableBlock() {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
-  if (node && node.nodeType === 3) node = node.parentElement;
+
+  if (node && node.nodeType === 3) {
+    const parent = node.parentElement;
+    // ถ้าเคอร์เซอร์อยู่บนข้อความเปลือยใน .a4-page หรือ td ให้ห่อเป็น <p> เดี่ยวก่อน
+    if (parent && (parent.classList.contains('a4-page') || parent.tagName === 'TD')) {
+      const p = document.createElement('p');
+      p.setAttribute('data-free-block', '1');
+      p.style.margin = '0';
+      parent.insertBefore(p, node);
+      p.appendChild(node);
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      lastActiveBlockEl = p;
+      setActiveLineHighlight(p);
+      return p;
+    }
+    node = parent;
+  }
 
   if (node && node.closest && node.closest('#a4PreviewRoot .a4-page')) {
     let cur = node;
     while (cur && cur.parentElement) {
+      if (cur.tagName === 'P' || cur.tagName === 'LI' || cur.hasAttribute('data-free-block')) {
+        lastActiveBlockEl = cur;
+        setActiveLineHighlight(cur);
+        return cur;
+      }
       if (cur.parentElement.classList?.contains('a4-page')) {
         if (cur.tagName === 'TABLE' || cur.tagName === 'TBODY') break;
         lastActiveBlockEl = cur;
+        setActiveLineHighlight(cur);
         return cur;
       }
-      if (cur.tagName === 'P' || cur.hasAttribute('data-free-block')) {
-        lastActiveBlockEl = cur;
-        return cur;
-      }
+      if (cur.tagName === 'TD' || cur.tagName === 'TR' || cur.tagName === 'TABLE') break;
       cur = cur.parentElement;
     }
   }
+
   if (lastActiveBlockEl && document.body.contains(lastActiveBlockEl)) {
+    setActiveLineHighlight(lastActiveBlockEl);
     return lastActiveBlockEl;
   }
   return null;
@@ -1048,7 +1246,7 @@ function adjustBlockIndent(deltaMm) {
   if (!isWordEditMode) return;
   const block = getCurrentEditableBlock();
   if (!block) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่ย่อหน้าที่ต้องการปรับก่อน');
+    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับย่อหน้าก่อน');
     return;
   }
   const curPx = parseFloat(getComputedStyle(block).textIndent) || 0;
@@ -1098,8 +1296,8 @@ function moveBlockVertical(direction) {
     return;
   }
   const parent = block.parentElement;
-  if (!parent.classList.contains('a4-page')) {
-    alert('บรรทัดนี้เป็นส่วนหัวในตาราง ใช้ปุ่ม ชิดขึ้น/ห่างลง หรือ ขยับซ้าย/ขวา แทนได้ครับ');
+  if (!parent.classList.contains('a4-page') && parent.tagName !== 'TD') {
+    alert('กรุณาคลิกที่บรรทัดข้อความที่ต้องการย้าย');
     return;
   }
 
@@ -1111,7 +1309,7 @@ function moveBlockVertical(direction) {
     }
   } else {
     const next = block.nextElementSibling;
-    if (next) {
+    if (next && next.tagName !== 'TABLE') {
       parent.insertBefore(next, block);
       markManualLayoutDirty();
     }
@@ -1314,7 +1512,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       <tbody>${rowsHtml}</tbody>
     </table>
 
-    <div style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt;">
+    <div data-doc-region="attachmentCheckboxes" style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt;">
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:6pt;">
         <span class="square-checkbox"></span>
         <span>สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............ ราย</span>
@@ -1325,29 +1523,31 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       </div>
     </div>
 
-    <div style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
+    <div data-doc-region="attachmentVerified" style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
 
-    <div style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4;">
+    <div data-doc-region="attachmentSigners" style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4;">
       <div></div>
       <div>
         <div style="margin-bottom:16pt;">
-          <div style="white-space:nowrap;">(ลงชื่อ) .................................................... นายทะเบียน</div>
-          <div style="padding-left:34pt;">(..................................................)</div>
+          <div data-att-sign-line="1" data-pl="20%" data-mb="0pt" style="white-space:nowrap;">(ลงชื่อ) .................................................... นายทะเบียน</div>
+          <div data-att-sign-line="1" data-pl="calc(20% + 34pt)" data-mb="16pt" style="padding-left:34pt;">(..................................................)</div>
         </div>
         <div>
-          <div style="white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</div>
-          <div style="padding-left:34pt;">(..................................................)</div >
+          <div data-att-sign-line="1" data-pl="20%" data-mb="0pt" style="white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</div>
+          <div data-att-sign-line="1" data-pl="calc(20% + 34pt)" data-mb="0pt" style="padding-left:34pt;">(..................................................)</div>
         </div>
       </div>
     </div>
 
-    <div style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
+    <div data-doc-region="attachmentStampNote" style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
   </div>`;
 }
 
 function renderPreview(forceResetManual = false) {
   if (forceResetManual) {
     isManualLayoutActive = false;
+    clearManualSnapshotForTemplate(activeTemplateId);
+    setWordSaveStatus('hidden');
   }
   if (isManualLayoutActive) {
     updateWordEditStatusUI();
@@ -1379,6 +1579,7 @@ function renderPreview(forceResetManual = false) {
   document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
   document.getElementById('previewMetaLabel').textContent =
     `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
+  setSidebarSyncStatus('synced');
   updateWordEditStatusUI();
 }
 
@@ -1407,6 +1608,7 @@ function convertUnlockedPageElToWordHtml(pageEl, garudaPng, cfg) {
   const clone = pageEl.cloneNode(true);
   clone.removeAttribute('contenteditable');
   clone.removeAttribute('spellcheck');
+  clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
   const pType = clone.getAttribute('data-page-type');
 
   clone.querySelectorAll('img').forEach((img) => {
@@ -1918,7 +2120,11 @@ function onPeopleListChanged() {
     customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
   }
-  renderPreview();
+  if (isManualLayoutActive) {
+    setSidebarSyncStatus('pending', '🟠 แก้ไขรายชื่อแล้ว — กด "อัพเดทข้อความลงหน้ากระดาษ"');
+  } else {
+    renderPreview();
+  }
 }
 
 function mapExcelRowToPerson(rawRow, cols) {
@@ -2422,6 +2628,14 @@ function renderTemplateDropdown() {
   select.value = activeTemplateId;
 }
 
+function onSidebarFieldInputChanged() {
+  if (isManualLayoutActive) {
+    setSidebarSyncStatus('pending', '🟠 แก้ไขฝั่งซ้ายแล้ว — กด "อัพเดทข้อความลงหน้ากระดาษ"');
+  } else {
+    renderPreview();
+  }
+}
+
 function renderDynamicFields() {
   const tpl = getActiveTemplate();
   if (!tpl) return;
@@ -2449,7 +2663,7 @@ function renderDynamicFields() {
         customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
         document.getElementById('customBodyTextarea').value = customBodyText;
       }
-      renderPreview();
+      onSidebarFieldInputChanged();
     });
     wrapper.appendChild(el);
     container.appendChild(wrapper);
@@ -2472,7 +2686,6 @@ function selectTemplate(tplId) {
   includeAttachment = Boolean(tpl.includeAttachmentList);
   includeCopyStamp = Boolean(tpl.includeCopyStampDefault);
   autoBodySync = true;
-  isManualLayoutActive = false;
   lastActiveBlockEl = null;
   customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
 
@@ -2483,7 +2696,20 @@ function selectTemplate(tplId) {
 
   renderDynamicFields();
   renderPeopleSummaryBox();
-  renderPreview(true);
+
+  // หากเคยกด "บันทึกอัพเดทหน้ากระดาษ" ของฟอร์มนี้ไว้ ให้โหลดหน้าที่จัดไว้นั้นกลับมาแสดง
+  const savedMap = getSavedPagesMap();
+  if (savedMap[tplId] && savedMap[tplId].html) {
+    isManualLayoutActive = true;
+    document.getElementById('a4PreviewRoot').innerHTML = savedMap[tplId].html;
+    const cnt = document.querySelectorAll('#a4PreviewRoot .a4-page').length;
+    document.getElementById('previewMetaLabel').textContent = `หน้าที่จัดบรรทัดและบันทึกไว้ · ${cnt} หน้า`;
+    setWordSaveStatus('saved', `✅ โหลดหน้ากระดาษที่บันทึกไว้ (${savedMap[tplId].savedAt || ''})`);
+    setSidebarSyncStatus('synced', '✅ ใช้หน้ากระดาษที่บันทึกไว้ (แก้ฝั่งซ้ายแล้วกดอัพเดทได้)');
+    updateWordEditStatusUI();
+  } else {
+    renderPreview(true);
+  }
 }
 
 function renderManageList() {
@@ -2560,7 +2786,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   selectTemplate(templates[0].id);
 
-  // ดึงข้อมูลล่าสุดจาก Google Sheets อัตโนมัติถ้าตั้งค่า URL ไว้แล้ว
   if (getActiveAppsScriptUrl()) {
     pullStateFromCloud(false);
   } else {
@@ -2574,6 +2799,43 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ==========================================
+  // ปุ่มอัพเดท & บันทึกอัพเดท (ทั้งฝั่งซ้ายและบนหน้ากระดาษ)
+  // ==========================================
+  document.getElementById('syncSidebarToPreviewBtn').addEventListener('click', () => {
+    lastActiveBlockEl = null;
+    renderPreview(true);
+    setSidebarSyncStatus('synced', `✅ อัพเดทลงหน้ากระดาษแล้ว (${formatNowTime()})`);
+  });
+
+  document.getElementById('saveFieldsAsDefaultBtn').addEventListener('click', () => {
+    const tpl = getActiveTemplate();
+    if (!tpl) return;
+    (tpl.fields || []).forEach((f) => {
+      if (f.key in fieldValues) {
+        f.defaultValue = fieldValues[f.key];
+      }
+    });
+    if (!autoBodySync && customBodyText.trim()) {
+      tpl.bodyParagraphs = customBodyText.split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
+    }
+    tpl.includeAttachmentList = includeAttachment;
+    tpl.includeCopyStampDefault = includeCopyStamp;
+    saveTemplates(true);
+
+    // ถ้าไม่ได้จัดหน้าเอง ให้อัพเดทหน้ากระดาษตามทันทีด้วย
+    if (!isManualLayoutActive) {
+      renderPreview();
+    }
+    const timeStr = formatNowTime();
+    setSidebarSyncStatus('saved', `✅ บันทึกอัพเดทค่าฟอร์มแล้ว (${timeStr})`);
+    alert(`บันทึกอัพเดทข้อความของแบบฟอร์ม "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว (${timeStr})`);
+  });
+
+  document.getElementById('saveWordEditSnapshotBtn').addEventListener('click', () => {
+    saveManualSnapshotForTemplate(activeTemplateId);
+  });
+
+  // ==========================================
   // โหมดแก้ไขบนหน้ากระดาษอิสระเหมือน Word & แผงปรับช่องไฟ
   // ==========================================
   document.getElementById('toggleWordEditBtn').addEventListener('click', () => {
@@ -2582,7 +2844,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('resetWordEditBtn').addEventListener('click', () => {
-    if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษ และดึงข้อมูลจากฟอร์มใหม่ใช่หรือไม่?')) return;
+    if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษ และดึงข้อมูลจากฟอร์มซ้ายมือใหม่ใช่หรือไม่?')) return;
     lastActiveBlockEl = null;
     renderPreview(true);
   });
@@ -2592,7 +2854,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isWordEditMode) markManualLayoutDirty();
   });
 
-  // จำบรรทัดสุดท้ายที่คลิกเพื่อใช้กับปุ่ม ซ้าย/ขวา/ย่อหน้า/ย้ายขึ้นลง
   const rememberBlockHandler = () => {
     if (isWordEditMode) getCurrentEditableBlock();
   };
@@ -2600,7 +2861,6 @@ document.addEventListener('DOMContentLoaded', () => {
   previewRoot.addEventListener('keyup', rememberBlockHandler);
   previewRoot.addEventListener('focusin', rememberBlockHandler);
 
-  // รองรับปุ่ม Tab และ Shift+Tab บนหน้ากระดาษ A4 เหมือน Word
   previewRoot.addEventListener('keydown', (e) => {
     if (!isWordEditMode) return;
     if (e.key === 'Tab') {
@@ -2613,7 +2873,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // ป้องกันปุ่มใน Word Ribbon แย่งโฟกัสจากข้อความที่เลือกอยู่
   document.querySelectorAll('#wordRibbon button').forEach((btn) => {
     btn.addEventListener('mousedown', (e) => e.preventDefault());
   });
@@ -2753,18 +3012,18 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('input[name="printMode"]').forEach((radio) => {
     radio.addEventListener('change', (e) => {
       printMode = e.target.value;
-      renderPreview();
+      onSidebarFieldInputChanged();
     });
   });
 
   document.getElementById('includeAttachmentChk').addEventListener('change', (e) => {
     includeAttachment = e.target.checked;
-    renderPreview();
+    onSidebarFieldInputChanged();
   });
 
   document.getElementById('includeCopyStampChk').addEventListener('change', (e) => {
     includeCopyStamp = e.target.checked;
-    renderPreview();
+    onSidebarFieldInputChanged();
   });
 
   document.getElementById('autoBodySyncChk').addEventListener('change', (e) => {
@@ -2772,7 +3031,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (autoBodySync) {
       customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
       document.getElementById('customBodyTextarea').value = customBodyText;
-      renderPreview();
+      onSidebarFieldInputChanged();
     }
   });
 
@@ -2788,7 +3047,7 @@ document.addEventListener('DOMContentLoaded', () => {
     autoBodySync = false;
     document.getElementById('autoBodySyncChk').checked = false;
     customBodyText = e.target.value;
-    renderPreview();
+    onSidebarFieldInputChanged();
   });
 
   document.getElementById('zoomRange').addEventListener('input', (e) => {
@@ -3004,7 +3263,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('newColLabelInput').value = '';
   });
 
-  // ควบคุมการเชื่อมต่อ Google Sheets Apps Script
   document.getElementById('saveAppsScriptUrlBtn').addEventListener('click', async () => {
     const raw = document.getElementById('appsScriptUrlInput').value.trim();
     if (!raw) {
