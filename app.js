@@ -1,8 +1,9 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
+// - ตารางป๊อปอัพ Excel + ป้องกันกดพลาดขณะกรอกไม่ครบ
+// - แยกทุกบรรทัดเป็นอิสระ 100% + ปรับตารางหน้ากระดาษได้อิสระ (+แถว/+คอลัมน์/ความกว้าง/ความโปร่ง/เส้นขอบ)
+// - รองรับกำหนดคอลัมน์ตารางหน้า 2 ผ่าน JSON (attachmentColumns)
 // - จำค่าจัดหน้า (layoutConfig + customLineStyles) ถาวร แม้หลังนำเข้า Excel หรืออัพเดทข้อความ
-// - แยกทุกบรรทัดเป็นอิสระ 100% (แตกทุก <br/> และปลดล็อค flex/grid ทั้งหน้า 1 และหน้า 2)
-// - ปุ่มอัพเดทข้อความจากฝั่งซ้ายลงหน้ากระดาษ + ปุ่มบันทึกอัพเดทพร้อมแสดงเวลาชัดเจน
 // - เชื่อมต่อ Google Sheets (Apps Script) เพื่อซิงค์ข้อมูลข้ามเครื่องไม่สูญหาย
 // ==========================================
 
@@ -51,6 +52,15 @@ const MASTER_COLUMNS = [
   { key: 'note', label: 'หมายเหตุ', minWidth: '150px' }
 ];
 
+const DEFAULT_ATTACHMENT_COLUMNS = [
+  { key: '__index', label: 'ที่', width: 7, align: 'center' },
+  { key: 'studentCode', label: 'รหัสประจำตัว', width: 15, align: 'center' },
+  { key: 'fullName', label: 'ชื่อ – นามสกุล', width: 33, align: 'left' },
+  { key: 'qualification', label: 'วุฒิการศึกษา', width: 17, align: 'center' },
+  { key: 'graduationYear', label: 'ปีที่จบ', width: 11, align: 'center' },
+  { key: 'note', label: 'หมายเหตุ', width: 17, align: 'left' }
+];
+
 const DEFAULT_TEMPLATES = [
   {
     id: 'external-verify-letter',
@@ -76,6 +86,7 @@ const DEFAULT_TEMPLATES = [
       { key: 'previousSchool', label: 'สถานศึกษาเดิม' },
       { key: 'note', label: 'หมายเหตุ' }
     ],
+    attachmentColumns: DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c)),
     fields: [
       { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' },
       { key: 'agencyName', label: 'ส่วนราชการเจ้าของเรื่อง', type: 'text', defaultValue: 'ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง' },
@@ -119,6 +130,7 @@ const DEFAULT_TEMPLATES = [
       { key: 'qualification', label: 'วุฒิ' },
       { key: 'note', label: 'หมายเหตุ' }
     ],
+    attachmentColumns: DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c)),
     fields: [
       { key: 'department', label: 'ส่วนราชการ', type: 'text', defaultValue: 'ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอคลองหลวง งานการเรียนรู้เพื่อคุณวุฒิตามระดับ' },
       { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' },
@@ -137,7 +149,7 @@ const DEFAULT_TEMPLATES = [
 
 const DEFAULT_SITE_CONFIG = {
   siteTitle: 'ระบบสร้างเอกสารราชการอัจฉริยะ',
-  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดแยกอิสระทีละบรรทัดเหมือน Word',
+  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดและปรับตารางได้อิสระเหมือน Word',
   bannerText: '',
   adminPassword: 'admin1234',
   buttons: [
@@ -207,6 +219,7 @@ let isManualLayoutActive = false;
 let isLayoutPanelOpen = false;
 let currentZoomScale = 0.78;
 let lastActiveBlockEl = null;
+let lastActiveTableCellEl = null;
 
 function formatNowTime() {
   return new Date().toLocaleTimeString('th-TH', { hour12: false });
@@ -305,7 +318,6 @@ async function pullStateFromCloud(showNotice = false) {
       if (!exists && templates[0]) {
         selectTemplate(templates[0].id);
       } else {
-        // อัพเดทเฉพาะกรณีที่ยังไม่เคยแก้บนหน้านี้ หรือเมื่อกดดึงข้อมูลเอง
         const activeTpl = getActiveTemplate();
         workingLayoutConfig = getTemplateLayoutConfig(activeTpl);
         applyLayoutStylesToDocument(workingLayoutConfig);
@@ -363,6 +375,9 @@ function ensureTemplateDefaults(tpl) {
   if (!Array.isArray(tpl.tableColumns) || tpl.tableColumns.length === 0) {
     tpl.tableColumns = MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label }));
   }
+  if (!Array.isArray(tpl.attachmentColumns) || tpl.attachmentColumns.length === 0) {
+    tpl.attachmentColumns = DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c));
+  }
   tpl.layoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG, tpl.layoutConfig || {});
   if (!tpl.customLineStyles || typeof tpl.customLineStyles !== 'object') {
     tpl.customLineStyles = {};
@@ -372,6 +387,13 @@ function ensureTemplateDefaults(tpl) {
 
 function getTemplateLayoutConfig(tpl) {
   return Object.assign({}, DEFAULT_LAYOUT_CONFIG, (tpl && tpl.layoutConfig) || {});
+}
+
+function getAttachmentColumns(tpl) {
+  if (tpl && Array.isArray(tpl.attachmentColumns) && tpl.attachmentColumns.length > 0) {
+    return tpl.attachmentColumns;
+  }
+  return DEFAULT_ATTACHMENT_COLUMNS;
 }
 
 function loadLocalState() {
@@ -443,7 +465,6 @@ function saveSiteConfig(syncCloud = true) {
   if (syncCloud) pushStateToCloud(false);
 }
 
-// จัดการ Snapshot และ CustomLineStyles ของแบบฟอร์ม
 function getSavedPagesMap() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SAVED_PAGES);
@@ -457,14 +478,14 @@ function captureCustomLineStylesFromDom(tpl) {
   if (!tpl) return;
   const styles = {};
   const pageZero = document.querySelector('#a4PreviewRoot .a4-page');
-  if (!pageZero) return;
-  pageZero.querySelectorAll('[data-slot]').forEach((el) => {
-    const slot = el.getAttribute('data-slot');
-    if (slot) {
-      styles[slot] = el.getAttribute('style') || '';
-    }
-  });
-  // เก็บสไตล์จากหน้า 2 (บัญชีรายชื่อ) ด้วยถ้ามี
+  if (pageZero) {
+    pageZero.querySelectorAll('[data-slot]').forEach((el) => {
+      const slot = el.getAttribute('data-slot');
+      if (slot) {
+        styles[slot] = el.getAttribute('style') || '';
+      }
+    });
+  }
   const attPage = document.querySelector('#a4PreviewRoot .a4-page[data-page-type="attachment"]');
   if (attPage) {
     attPage.querySelectorAll('[data-slot]').forEach((el) => {
@@ -500,7 +521,6 @@ function saveManualSnapshotForTemplate(tplId) {
   const tpl = getActiveTemplate();
   if (!root || !tplId) return;
 
-  // บันทึกค่าจัดหน้า (layoutConfig) และตำแหน่งบรรทัดรายตัว (customLineStyles) ลงในแบบฟอร์มด้วยเสมอ!
   if (tpl) {
     readLayoutPanelInputs();
     tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
@@ -510,6 +530,7 @@ function saveManualSnapshotForTemplate(tplId) {
 
   const clone = root.cloneNode(true);
   clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
+  clone.querySelectorAll('.active-free-cell').forEach((el) => el.classList.remove('active-free-cell'));
   clone.querySelectorAll('.a4-page').forEach((p) => {
     p.removeAttribute('contenteditable');
     p.classList.remove('is-word-editing');
@@ -525,7 +546,7 @@ function saveManualSnapshotForTemplate(tplId) {
   } catch (e) {
     console.warn('saveManualSnapshot error:', e);
   }
-  setWordSaveStatus('saved', `✅ บันทึกอัพเดทหน้ากระดาษและระยะบรรทัดแล้ว (${timeStr})`);
+  setWordSaveStatus('saved', `✅ บันทึกอัพเดทหน้ากระดาษและตารางแล้ว (${timeStr})`);
 }
 
 function clearManualSnapshotForTemplate(tplId) {
@@ -560,7 +581,7 @@ function setWordSaveStatus(state, text) {
   const badge = document.getElementById('wordSaveStatusBadge');
   if (!badge) return;
   if (state === 'dirty') {
-    badge.textContent = text || '🟡 มีการแก้ไขบนกระดาษ (ยังไม่กดบันทึกอัพเดท)';
+    badge.textContent = text || '🟡 มีการแก้ไขบนกระดาษ/ตาราง (ยังไม่กดบันทึกอัพเดท)';
     badge.className = 'text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full';
     badge.classList.remove('hidden');
   } else if (state === 'saved') {
@@ -630,6 +651,7 @@ function convertLegacyTemplate(item) {
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     customLineStyles: {},
     tableColumns: MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
+    attachmentColumns: DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c)),
     fields: [
       ...baseFields,
       { key: 'docDate', label: 'วัน เดือน ปี', type: 'text', defaultValue: 'สิงหาคม 2569' },
@@ -682,6 +704,17 @@ function getPersonFullName(person) {
     return `${prefix}${prefix.endsWith('.') ? '' : ' '}${namePart}`.replace(/\s+/g, ' ').trim();
   }
   return (prefix || namePart || person.fullName || '').trim();
+}
+
+function getAttachmentCellDisplayValue(person, colKey, rowIndex) {
+  if (colKey === '__index' || colKey === 'index') return String(rowIndex + 1);
+  if (!person) return '';
+  if (colKey === 'fullName') return getPersonFullName(person);
+  if (colKey === 'recipient') return person.recipient || '-';
+  if (colKey === 'subject') return person.subject || '-';
+  const val = getRowCellValue(person, colKey);
+  if (colKey === 'note') return val || '';
+  return val || '-';
 }
 
 function getEffectiveValuesForPerson(vals, person) {
@@ -775,7 +808,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ & ปลดล็อคแยกอิสระทีละบรรทัด
+// 3. ระบบจัดช่องไฟ, แยกอิสระทุกบรรทัด และปรับตารางอิสระ
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -869,7 +902,6 @@ function makeFreeP(html, cssText, slotName = '') {
   return p;
 }
 
-// ปลดล็อคโครงสร้าง flex/grid/br ทั้งหมด ให้ทุกบรรทัดเป็น <p> เดี่ยว ๆ อิสระ พร้อมติด data-slot
 function unlockPageForFreeEditing(pageEl) {
   if (!pageEl || pageEl.classList.contains('is-unlocked-free')) return;
   const pType = pageEl.getAttribute('data-page-type');
@@ -1125,7 +1157,9 @@ function unlockPageForFreeEditing(pageEl) {
 
     const tbl = pageEl.querySelector('table');
     if (tbl) {
-      frag.appendChild(tbl.cloneNode(true));
+      const clonedTbl = tbl.cloneNode(true);
+      clonedTbl.setAttribute('data-slot', 'attTable_0');
+      frag.appendChild(clonedTbl);
     }
 
     const chkWrap = pageEl.querySelector('[data-doc-region="attachmentCheckboxes"]');
@@ -1182,7 +1216,7 @@ function updateWordEditStatusUI() {
     ribbon.classList.add('flex');
     saveSnapBtn.classList.remove('hidden');
   } else {
-    toggleBtn.textContent = '✏️ จัดบรรทัดอิสระบนหน้ากระดาษ (เหมือน Word)';
+    toggleBtn.textContent = '✏️ จัดบรรทัดและตารางอิสระ (เหมือน Word)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.add('hidden');
     ribbon.classList.remove('flex');
@@ -1192,6 +1226,7 @@ function updateWordEditStatusUI() {
       saveSnapBtn.classList.add('hidden');
     }
     document.querySelectorAll('#a4PreviewRoot .active-free-line').forEach((el) => el.classList.remove('active-free-line'));
+    document.querySelectorAll('#a4PreviewRoot .active-free-cell').forEach((el) => el.classList.remove('active-free-cell'));
   }
 
   if (isManualLayoutActive) {
@@ -1233,13 +1268,40 @@ function setActiveLineHighlight(el) {
   if (el) el.classList.add('active-free-line');
 }
 
+function setActiveCellHighlight(cell) {
+  document.querySelectorAll('#a4PreviewRoot .active-free-cell').forEach((prev) => {
+    if (prev !== cell) prev.classList.remove('active-free-cell');
+  });
+  if (cell) cell.classList.add('active-free-cell');
+}
+
+function getCurrentTableCell() {
+  const sel = window.getSelection();
+  let node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
+  if (node && node.nodeType === 3) node = node.parentElement;
+
+  if (node && node.closest) {
+    const cell = node.closest('#a4PreviewRoot .a4-page td, #a4PreviewRoot .a4-page th');
+    if (cell) {
+      lastActiveTableCellEl = cell;
+      setActiveCellHighlight(cell);
+      return cell;
+    }
+  }
+  if (lastActiveTableCellEl && document.body.contains(lastActiveTableCellEl)) {
+    setActiveCellHighlight(lastActiveTableCellEl);
+    return lastActiveTableCellEl;
+  }
+  return null;
+}
+
 function getCurrentEditableBlock() {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
 
   if (node && node.nodeType === 3) {
     const parent = node.parentElement;
-    if (parent && (parent.classList.contains('a4-page') || parent.tagName === 'TD')) {
+    if (parent && (parent.classList.contains('a4-page') || parent.tagName === 'TD' || parent.tagName === 'TH')) {
       const p = document.createElement('p');
       p.setAttribute('data-free-block', '1');
       p.style.margin = '0';
@@ -1258,6 +1320,12 @@ function getCurrentEditableBlock() {
   }
 
   if (node && node.closest && node.closest('#a4PreviewRoot .a4-page')) {
+    const cell = node.closest('td, th');
+    if (cell) {
+      lastActiveTableCellEl = cell;
+      setActiveCellHighlight(cell);
+    }
+
     let cur = node;
     while (cur && cur.parentElement) {
       if (cur.tagName === 'P' || cur.tagName === 'LI' || cur.hasAttribute('data-free-block')) {
@@ -1271,7 +1339,12 @@ function getCurrentEditableBlock() {
         setActiveLineHighlight(cur);
         return cur;
       }
-      if (cur.tagName === 'TD' || cur.tagName === 'TR' || cur.tagName === 'TABLE') break;
+      if (cur.tagName === 'TD' || cur.tagName === 'TH') {
+        lastActiveBlockEl = cur;
+        setActiveLineHighlight(cur);
+        return cur;
+      }
+      if (cur.tagName === 'TR' || cur.tagName === 'TABLE') break;
       cur = cur.parentElement;
     }
   }
@@ -1357,7 +1430,7 @@ function moveBlockVertical(direction) {
     return;
   }
   const parent = block.parentElement;
-  if (!parent.classList.contains('a4-page') && parent.tagName !== 'TD') {
+  if (!parent.classList.contains('a4-page') && parent.tagName !== 'TD' && parent.tagName !== 'TH') {
     alert('กรุณาคลิกที่บรรทัดข้อความที่ต้องการย้าย');
     return;
   }
@@ -1406,6 +1479,234 @@ function addBlankA4Page() {
   root.appendChild(blank);
   markManualLayoutDirty();
   blank.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ==========================================
+// 3.5 เครื่องมือปรับตารางอิสระบนหน้ากระดาษ A4
+// ==========================================
+
+function tableAddRow() {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในช่องตารางที่ต้องการเพิ่มแถวก่อน');
+    return;
+  }
+  const tr = cell.closest('tr');
+  const table = cell.closest('table');
+  if (!tr || !table) return;
+
+  const newTr = tr.cloneNode(true);
+  Array.from(newTr.cells).forEach((c, idx) => {
+    // ถ้าคัดลอกจากแถวหัวตาราง (<th>) ให้แปลงเป็น <td> สำหรับแถวข้อมูล
+    if (c.tagName === 'TH') {
+      const td = document.createElement('td');
+      td.style.cssText = c.style.cssText;
+      td.style.fontWeight = 'normal';
+      c.replaceWith(td);
+      c = td;
+    }
+    c.classList.remove('active-free-cell');
+    if (idx === 0 && /^\d+$/.test((c.innerText || '').trim())) {
+      c.innerHTML = String(table.rows.length);
+    } else {
+      c.innerHTML = '&nbsp;';
+    }
+  });
+
+  if (tr.parentElement && tr.parentElement.tagName === 'THEAD') {
+    let tbody = table.querySelector('tbody');
+    if (!tbody) {
+      tbody = document.createElement('tbody');
+      table.appendChild(tbody);
+    }
+    tbody.insertBefore(newTr, tbody.firstChild);
+  } else {
+    tr.parentElement.insertBefore(newTr, tr.nextSibling);
+  }
+  markManualLayoutDirty();
+}
+
+function tableDeleteRow() {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในช่องตารางที่ต้องการลบแถวก่อน');
+    return;
+  }
+  const tr = cell.closest('tr');
+  const table = cell.closest('table');
+  if (!tr || !table) return;
+  if (table.rows.length <= 1) {
+    alert('ตารางต้องมีอย่างน้อย 1 แถว');
+    return;
+  }
+  tr.remove();
+  lastActiveTableCellEl = null;
+  markManualLayoutDirty();
+}
+
+function tableAddColumn() {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในช่องตารางที่ต้องการเพิ่มคอลัมน์ก่อน');
+    return;
+  }
+  const table = cell.closest('table');
+  if (!table) return;
+  const colIdx = cell.cellIndex;
+
+  Array.from(table.rows).forEach((row, rIdx) => {
+    const refCell = row.cells[colIdx] || row.cells[row.cells.length - 1];
+    const isHeader = refCell && refCell.tagName === 'TH';
+    const newCell = document.createElement(isHeader ? 'th' : 'td');
+    newCell.style.cssText = refCell ? refCell.style.cssText : 'border:1px solid #111; padding:4pt 6pt;';
+    if (rIdx === 0) {
+      newCell.style.width = '14%';
+    } else {
+      newCell.style.width = '';
+    }
+    newCell.innerHTML = isHeader ? 'หัวข้อใหม่' : '&nbsp;';
+    if (refCell && refCell.nextSibling) {
+      row.insertBefore(newCell, refCell.nextSibling);
+    } else {
+      row.appendChild(newCell);
+    }
+  });
+  markManualLayoutDirty();
+}
+
+function tableDeleteColumn() {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในช่องตารางที่ต้องการลบคอลัมน์ก่อน');
+    return;
+  }
+  const table = cell.closest('table');
+  if (!table) return;
+  const colIdx = cell.cellIndex;
+  if ((table.rows[0]?.cells.length || 0) <= 1) {
+    alert('ตารางต้องมีอย่างน้อย 1 คอลัมน์');
+    return;
+  }
+
+  Array.from(table.rows).forEach((row) => {
+    if (row.cells[colIdx]) {
+      row.cells[colIdx].remove();
+    }
+  });
+  lastActiveTableCellEl = null;
+  markManualLayoutDirty();
+}
+
+function tableAdjustColumnWidth(deltaPct) {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในคอลัมน์ที่ต้องการปรับความกว้างก่อน');
+    return;
+  }
+  const table = cell.closest('table');
+  if (!table || !table.rows[0]) return;
+  const colIdx = cell.cellIndex;
+  const headerCell = table.rows[0].cells[colIdx];
+  if (!headerCell) return;
+
+  const tblWidth = table.getBoundingClientRect().width || 600;
+  let curPct = parseFloat(headerCell.style.width);
+  if (!headerCell.style.width.includes('%') || !Number.isFinite(curPct)) {
+    curPct = Math.round((headerCell.getBoundingClientRect().width / tblWidth) * 100);
+  }
+  const nextPct = Math.max(4, Math.min(85, Math.round(curPct + deltaPct)));
+  headerCell.style.width = `${nextPct}%`;
+  markManualLayoutDirty();
+}
+
+function tableAdjustCellPadding(deltaPt) {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในตารางที่ต้องการปรับระยะความโปร่งก่อน');
+    return;
+  }
+  const table = cell.closest('table');
+  if (!table) return;
+
+  table.querySelectorAll('th, td').forEach((c) => {
+    const curTopPx = parseFloat(getComputedStyle(c).paddingTop) || 4;
+    const curPt = Math.round(curTopPx * 0.75);
+    const nextPt = Math.max(1, curPt + deltaPt);
+    c.style.paddingTop = `${nextPt}pt`;
+    c.style.paddingBottom = `${nextPt}pt`;
+  });
+  markManualLayoutDirty();
+}
+
+function tableToggleBorders() {
+  if (!isWordEditMode) return;
+  const cell = getCurrentTableCell();
+  if (!cell) {
+    alert('กรุณาคลิกในตารางที่ต้องการเปิด/ปิดเส้นขอบก่อน');
+    return;
+  }
+  const table = cell.closest('table');
+  if (!table) return;
+
+  const firstCell = table.querySelector('th, td');
+  const hasBorder = firstCell && getComputedStyle(firstCell).borderTopStyle !== 'none' && parseFloat(getComputedStyle(firstCell).borderTopWidth) > 0;
+
+  table.querySelectorAll('th, td').forEach((c) => {
+    if (hasBorder) {
+      c.style.border = 'none';
+    } else {
+      c.style.border = '1px solid #111111';
+    }
+  });
+  markManualLayoutDirty();
+}
+
+function insertNewEditableTable() {
+  if (!isWordEditMode) return;
+  const cfg = workingLayoutConfig;
+  const tableHtml = `
+    <table style="width:100%; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
+      <thead>
+        <tr>
+          <th style="border:1px solid #111; padding:5pt; width:10%; text-align:center; font-weight:bold;">ที่</th>
+          <th style="border:1px solid #111; padding:5pt; width:45%; text-align:center; font-weight:bold;">รายการ</th>
+          <th style="border:1px solid #111; padding:5pt; width:45%; text-align:center; font-weight:bold;">หมายเหตุ</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">1</td>
+          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
+          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">2</td>
+          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
+          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
+        </tr>
+      </tbody>
+    </table>
+    <p data-free-block="1" style="margin:6pt 0 0 0;">&nbsp;</p>
+  `;
+  const sel = window.getSelection();
+  const anchorEl = sel && sel.rangeCount > 0 ? (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode) : null;
+  if (anchorEl && anchorEl.closest && anchorEl.closest('#a4PreviewRoot .a4-page')) {
+    insertHtmlAtCaret(tableHtml);
+  } else {
+    const firstPage = document.querySelector('#a4PreviewRoot .a4-page');
+    if (firstPage) {
+      const div = document.createElement('div');
+      div.innerHTML = tableHtml;
+      while (div.firstChild) firstPage.appendChild(div.firstChild);
+      markManualLayoutDirty();
+    }
+  }
 }
 
 // ==========================================
@@ -1536,20 +1837,23 @@ function renderMemoPageHtml(tpl, vals, person, pageIdx = 0) {
 
 function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
   const cfg = workingLayoutConfig;
+  const attCols = getAttachmentColumns(tpl);
   const agencyName = resolveTokens(vals.agencyName || vals.department || '', vals, rows[0], tpl);
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
-  const effectiveRows = rows.length > 0
-    ? rows
-    : [{ studentCode: '', firstName: '', lastName: '', qualification: '', graduationYear: '', note: '' }];
+  const effectiveRows = rows.length > 0 ? rows : [createEmptyRow()];
+
+  const headersHtml = attCols.map((col) => {
+    const wStyle = col.width ? `width:${col.width}%;` : '';
+    return `<th style="border:1px solid #111; padding:5pt; ${wStyle} text-align:center; font-weight:bold;">${escapeHtml(col.label)}</th>`;
+  }).join('');
 
   const rowsHtml = effectiveRows.map((p, idx) => `
     <tr>
-      <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${idx + 1}</td>
-      <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.studentCode || '-')}</td>
-      <td style="border:1px solid #111; padding:4pt 6pt;">${escapeHtml(getPersonFullName(p))}</td>
-      <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.qualification || '-')}</td>
-      <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.graduationYear || '-')}</td>
-      <td style="border:1px solid #111; padding:4pt 6pt;">${escapeHtml(p.note || '')}</td>
+      ${attCols.map((col) => {
+        const align = col.align || (col.key === '__index' || col.key === 'studentCode' ? 'center' : 'left');
+        const val = getAttachmentCellDisplayValue(p, col.key, idx);
+        return `<td style="border:1px solid #111; padding:4pt 6pt; text-align:${align};">${escapeHtml(val)}</td>`;
+      }).join('')}
     </tr>`).join('');
 
   return `
@@ -1561,14 +1865,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
 
     <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
       <thead>
-        <tr>
-          <th style="border:1px solid #111; padding:5pt; width:7%; text-align:center; font-weight:bold;">ที่</th>
-          <th style="border:1px solid #111; padding:5pt; width:15%; text-align:center; font-weight:bold;">รหัสประจำตัว</th>
-          <th style="border:1px solid #111; padding:5pt; width:33%; text-align:center; font-weight:bold;">ชื่อ – นามสกุล</th>
-          <th style="border:1px solid #111; padding:5pt; width:17%; text-align:center; font-weight:bold;">วุฒิการศึกษา</th>
-          <th style="border:1px solid #111; padding:5pt; width:11%; text-align:center; font-weight:bold;">ปีที่จบ</th>
-          <th style="border:1px solid #111; padding:5pt; width:17%; text-align:center; font-weight:bold;">หมายเหตุ</th>
-        </tr>
+        <tr>${headersHtml}</tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
@@ -1604,7 +1901,6 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
   </div>`;
 }
 
-// preserveCustomStyles = true เมื่ออัพเดทข้อความ/นำเข้า Excel เพื่อให้ค่าจัดบรรทัดเดิมยังคงอยู่
 function renderPreview(forceResetManual = false, preserveCustomStyles = false) {
   const tpl = getActiveTemplate();
   if (!tpl) return;
@@ -1648,7 +1944,6 @@ function renderPreview(forceResetManual = false, preserveCustomStyles = false) {
   document.getElementById('previewMetaLabel').textContent =
     `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
 
-  // ถ้าแบบฟอร์มนี้เคยจัดบรรทัดรายตัวไว้ (`customLineStyles`) ให้นำระยะเหล่านั้นกลับมาใช้กับรายชื่อใหม่ทันที!
   if (tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0) {
     applySavedCustomLineStyles(tpl);
   }
@@ -1683,6 +1978,7 @@ function convertUnlockedPageElToWordHtml(pageEl, garudaPng, cfg) {
   clone.removeAttribute('contenteditable');
   clone.removeAttribute('spellcheck');
   clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
+  clone.querySelectorAll('.active-free-cell').forEach((el) => el.classList.remove('active-free-cell'));
   const pType = clone.getAttribute('data-page-type');
 
   clone.querySelectorAll('img').forEach((img) => {
@@ -1705,7 +2001,11 @@ function convertUnlockedPageElToWordHtml(pageEl, garudaPng, cfg) {
     el.style.letterSpacing = `${cfg.closingLetterSpacingPx}px`;
   });
   clone.querySelectorAll('th, td').forEach((cell) => {
-    if (cell.style.border) cell.style.border = '1pt solid #111';
+    if (cell.style.border === 'none' || cell.style.borderStyle === 'none') {
+      cell.style.border = 'none';
+    } else if (cell.style.border) {
+      cell.style.border = '1pt solid #111';
+    }
   });
 
   return `<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">${clone.innerHTML}</div>`;
@@ -1820,20 +2120,23 @@ function buildMemoWordHtml(tpl, vals, person, garudaPng) {
 
 function buildAttachmentWordHtml(tpl, vals, rows) {
   const cfg = workingLayoutConfig;
+  const attCols = getAttachmentColumns(tpl);
   const agencyName = resolveTokens(vals.agencyName || vals.department || '', vals, rows[0], tpl);
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
-  const effectiveRows = rows.length > 0
-    ? rows
-    : [{ studentCode: '', firstName: '', lastName: '', qualification: '', graduationYear: '', note: '' }];
+  const effectiveRows = rows.length > 0 ? rows : [createEmptyRow()];
+
+  const headersHtml = attCols.map((col) => {
+    const wStyle = col.width ? `width:${col.width}%;` : '';
+    return `<th style="border:1pt solid #111; padding:5pt; ${wStyle} text-align:center;">${escapeHtml(col.label)}</th>`;
+  }).join('');
 
   const rowsHtml = effectiveRows.map((p, idx) => `
     <tr>
-      <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${idx + 1}</td>
-      <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.studentCode || '-')}</td>
-      <td style="border:1pt solid #111; padding:4pt 6pt;">${escapeHtml(getPersonFullName(p))}</td>
-      <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.qualification || '-')}</td>
-      <td style="border:1pt solid #111; padding:4pt 6pt; text-align:center;">${escapeHtml(p.graduationYear || '-')}</td>
-      <td style="border:1pt solid #111; padding:4pt 6pt;">${escapeHtml(p.note || '')}</td>
+      ${attCols.map((col) => {
+        const align = col.align || (col.key === '__index' || col.key === 'studentCode' ? 'center' : 'left');
+        const val = getAttachmentCellDisplayValue(p, col.key, idx);
+        return `<td style="border:1pt solid #111; padding:4pt 6pt; text-align:${align};">${escapeHtml(val)}</td>`;
+      }).join('')}
     </tr>`).join('');
 
   return `
@@ -1844,14 +2147,7 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
     </div>
     <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt;">
       <thead>
-        <tr>
-          <th style="border:1pt solid #111; padding:5pt; width:7%; text-align:center;">ที่</th>
-          <th style="border:1pt solid #111; padding:5pt; width:15%; text-align:center;">รหัสประจำตัว</th>
-          <th style="border:1pt solid #111; padding:5pt; width:33%; text-align:center;">ชื่อ – นามสกุล</th>
-          <th style="border:1pt solid #111; padding:5pt; width:17%; text-align:center;">วุฒิการศึกษา</th>
-          <th style="border:1pt solid #111; padding:5pt; width:11%; text-align:center;">ปีที่จบ</th>
-          <th style="border:1pt solid #111; padding:5pt; width:17%; text-align:center;">หมายเหตุ</th>
-        </tr>
+        <tr>${headersHtml}</tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
@@ -2188,7 +2484,6 @@ function attemptCancelExcelModal() {
   m.classList.remove('flex');
 }
 
-// เมื่อนำเข้า Excel หรือแก้รายชื่อ -> อัพเดทชื่อลงกระดาษทันที โดยยังคงค่าจัดหน้า & ระยะบรรทัดเดิมไว้!
 function onPeopleListChanged() {
   renderPeopleSummaryBox();
   const tpl = getActiveTemplate();
@@ -2763,6 +3058,7 @@ function selectTemplate(tplId) {
   includeCopyStamp = Boolean(tpl.includeCopyStampDefault);
   autoBodySync = true;
   lastActiveBlockEl = null;
+  lastActiveTableCellEl = null;
   customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
 
   document.getElementById('includeAttachmentChk').checked = includeAttachment;
@@ -2874,10 +3170,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ==========================================
-  // ปุ่มอัพเดท & บันทึกอัพเดท (คงค่าจัดหน้าและระยะบรรทัดไว้เสมอ)
+  // ปุ่มอัพเดท & บันทึกอัพเดท
   // ==========================================
   document.getElementById('syncSidebarToPreviewBtn').addEventListener('click', () => {
     lastActiveBlockEl = null;
+    lastActiveTableCellEl = null;
     const tpl = getActiveTemplate();
     if (tpl && isManualLayoutActive) {
       captureCustomLineStylesFromDom(tpl);
@@ -2920,7 +3217,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ==========================================
-  // โหมดแก้ไขบนหน้ากระดาษอิสระเหมือน Word & แผงปรับช่องไฟ
+  // โหมดแก้ไขบนหน้ากระดาษอิสระเหมือน Word & เครื่องมือปรับตาราง
   // ==========================================
   document.getElementById('toggleWordEditBtn').addEventListener('click', () => {
     isWordEditMode = !isWordEditMode;
@@ -2928,8 +3225,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('resetWordEditBtn').addEventListener('click', () => {
-    if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษทั้งหมด และคืนค่ามาตรฐานจากฟอร์มซ้ายมือใช่หรือไม่?')) return;
+    if (!confirm('ต้องการล้างการจัดบรรทัดและตารางที่แก้เองทั้งหมด และคืนค่ามาตรฐานจากฟอร์มซ้ายมือใช่หรือไม่?')) return;
     lastActiveBlockEl = null;
+    lastActiveTableCellEl = null;
     renderPreview(true, false);
   });
 
@@ -2939,7 +3237,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   const rememberBlockHandler = () => {
-    if (isWordEditMode) getCurrentEditableBlock();
+    if (isWordEditMode) {
+      getCurrentEditableBlock();
+      getCurrentTableCell();
+    }
   };
   previewRoot.addEventListener('mouseup', rememberBlockHandler);
   previewRoot.addEventListener('keyup', rememberBlockHandler);
@@ -2949,6 +3250,25 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isWordEditMode) return;
     if (e.key === 'Tab') {
       e.preventDefault();
+      const cell = getCurrentTableCell();
+      if (cell) {
+        // ในตาราง: Tab ข้ามไปช่องถัดไป / Shift+Tab ย้อนกลับช่องก่อนหน้า
+        const table = cell.closest('table');
+        const allCells = table ? Array.from(table.querySelectorAll('th, td')) : [];
+        const idx = allCells.indexOf(cell);
+        const nextCell = e.shiftKey ? allCells[idx - 1] : allCells[idx + 1];
+        if (nextCell) {
+          const range = document.createRange();
+          range.selectNodeContents(nextCell);
+          range.collapse(false);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          lastActiveTableCellEl = nextCell;
+          setActiveCellHighlight(nextCell);
+          return;
+        }
+      }
       if (e.shiftKey) {
         adjustBlockIndent(-5);
       } else {
@@ -2981,6 +3301,18 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('wordInsertLineBtn').addEventListener('click', () => insertHtmlAtCaret(`<p data-free-block="1" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0;"><br/></p>`));
   document.getElementById('wordAddBlankPageBtn').addEventListener('click', addBlankA4Page);
 
+  // ปุ่มปรับตารางบนหน้ากระดาษ A4
+  document.getElementById('wordTblAddRowBtn').addEventListener('click', tableAddRow);
+  document.getElementById('wordTblDelRowBtn').addEventListener('click', tableDeleteRow);
+  document.getElementById('wordTblAddColBtn').addEventListener('click', tableAddColumn);
+  document.getElementById('wordTblDelColBtn').addEventListener('click', tableDeleteColumn);
+  document.getElementById('wordTblColWiderBtn').addEventListener('click', () => tableAdjustColumnWidth(3));
+  document.getElementById('wordTblColNarrowerBtn').addEventListener('click', () => tableAdjustColumnWidth(-3));
+  document.getElementById('wordTblPadMoreBtn').addEventListener('click', () => tableAdjustCellPadding(2));
+  document.getElementById('wordTblPadLessBtn').addEventListener('click', () => tableAdjustCellPadding(-2));
+  document.getElementById('wordTblToggleBorderBtn').addEventListener('click', tableToggleBorders);
+  document.getElementById('wordInsertTableBtn').addEventListener('click', insertNewEditableTable);
+
   document.getElementById('toggleLayoutPanelBtn').addEventListener('click', () => {
     isLayoutPanelOpen = !isLayoutPanelOpen;
     const panel = document.getElementById('layoutInspectorPanel');
@@ -2992,7 +3324,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // แก้ตัวเลขในแผงตั้งค่าระยะ -> จำลงเครื่องทันที (ไม่หายเมื่อนำเข้าชื่อ Excel หรือรีเฟรช)
   const layoutInputIds = [
     'lyFontSizePt', 'lyLineHeight', 'lyIndentMm', 'lyParagraphGapPt',
     'lyMarginTopCm', 'lyMarginLeftCm', 'lyMarginRightCm', 'lyMarginBottomCm',
@@ -3028,7 +3359,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isManualLayoutActive) renderPreview(false, true);
   });
 
-  // กดปุ่ม "บันทึกเป็นค่ามาตรฐานแบบฟอร์มนี้ (ขึ้นชีต)" ได้เลยโดยไม่ติดล็อกบังคับล็อกอิน
   document.getElementById('saveLayoutConfigBtn').addEventListener('click', async () => {
     const tpl = getActiveTemplate();
     if (!tpl) return;
@@ -3154,7 +3484,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('openManageBtn').addEventListener('click', openModal);
   document.getElementById('closeManageModalBtn').addEventListener('click', closeModal);
 
-  // จัดการแบบฟอร์ม JSON
   document.getElementById('importJsonInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
