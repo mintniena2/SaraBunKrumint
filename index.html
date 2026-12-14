@@ -68,7 +68,6 @@
       cursor: text;
     }
 
-    /* เมื่อปลดล็อคหน้ากระดาษแล้ว ให้ทุกบรรทัดเป็นอิสระ ไม่ถูก flex/grid/nowrap กักไว้ */
     .a4-page.is-unlocked-free {
       display: block !important;
     }
@@ -77,9 +76,15 @@
       white-space: pre-wrap !important;
     }
 
-    .a4-page.is-word-editing p:hover,
-    .a4-page.is-word-editing div[data-free-block]:hover {
-      background-color: rgba(59, 130, 246, 0.04);
+    .a4-page.is-word-editing p:hover {
+      background-color: rgba(59, 130, 246, 0.06);
+      outline: 1px dotted #93c5fd;
+    }
+
+    .a4-page.is-word-editing p:focus-within,
+    .a4-page.is-word-editing .active-free-line {
+      background-color: rgba(239, 246, 255, 0.65);
+      outline: 1.5px solid #3b82f6;
     }
 
     .a4-page-external {
@@ -140,6 +145,7 @@
       border: 1.2px solid #111111;
       background: #ffffff;
       flex-shrink: 0;
+      vertical-align: middle;
     }
 
     .excel-grid-table input {
@@ -204,8 +210,10 @@
       }
 
       .a4-page.is-word-editing p:hover,
-      .a4-page.is-word-editing div[data-free-block]:hover {
+      .a4-page.is-word-editing p:focus-within,
+      .a4-page.is-word-editing .active-free-line {
         background: transparent !important;
+        outline: none !important;
       }
 
       .a4-page-external {
@@ -249,7 +257,7 @@
             🔄 ดึงข้อมูลจากชีต
           </button>
         </div>
-        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · จัดบรรทัดบนหน้ากระดาษได้อย่างอิสระทุกจุดเหมือน Word</p>
+        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · จัดบรรทัดแยกอิสระทีละบรรทัดเหมือน Word</p>
       </div>
     </div>
 
@@ -342,8 +350,24 @@
         </div>
       </section>
 
+      <!-- ส่วนที่ 3: เนื้อหาและรายละเอียด (เพิ่มปุ่มอัพเดท & บันทึกอัพเดท + ป้ายสถานะชัดเจน) -->
       <section class="border border-slate-200 rounded-xl p-3 space-y-3">
-        <div class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร (ค่าเริ่มต้น)</div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร</span>
+          <span id="sidebarSyncStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            ✅ ตรงกับหน้ากระดาษแล้ว
+          </span>
+        </div>
+
+        <!-- ปุ่มกดอัพเดทข้อความลงหน้ากระดาษ & บันทึกอัพเดท -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2">
+          <button id="syncSidebarToPreviewBtn" type="button" class="px-2.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition">
+            🔄 อัพเดทข้อความลงหน้ากระดาษ
+          </button>
+          <button id="saveFieldsAsDefaultBtn" type="button" class="px-2.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition">
+            💾 บันทึกอัพเดทค่าฟอร์มนี้
+          </button>
+        </div>
 
         <div class="border border-blue-200 rounded-lg bg-blue-50/50 p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -373,6 +397,9 @@
             <button id="toggleWordEditBtn" type="button" class="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition">
               ✏️ จัดบรรทัดอิสระบนหน้ากระดาษ (เหมือน Word)
             </button>
+            <button id="saveWordEditSnapshotBtn" type="button" class="hidden px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-xs cursor-pointer transition">
+              💾 บันทึกอัพเดทหน้ากระดาษ
+            </button>
             <button id="toggleLayoutPanelBtn" type="button" class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg cursor-pointer transition">
               🎛️ ปรับช่องว่าง / เว้นวรรค / ย่อหน้า
             </button>
@@ -382,6 +409,7 @@
             <span id="editedLayoutBadge" class="hidden text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full">
               ● ปลดล็อคจัดบรรทัดอิสระแล้ว
             </span>
+            <span id="wordSaveStatusBadge" class="hidden text-[11px] font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full"></span>
           </div>
 
           <div class="flex items-center gap-2 text-xs text-slate-600">
@@ -392,7 +420,7 @@
           </div>
         </div>
 
-        <!-- Word Ribbon (ปลดล็อคขยับได้ทุกบรรทัด/ย่อหน้า) -->
+        <!-- Word Ribbon (ปลดล็อคขยับได้ทีละบรรทัดจริง ไม่ขยับทั้งชุด) -->
         <div id="wordRibbon" class="hidden flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 text-xs">
           <button id="wordBoldBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold cursor-pointer" title="ตัวหนา">B</button>
           <button id="wordItalicBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded italic cursor-pointer" title="ตัวเอียง">I</button>
