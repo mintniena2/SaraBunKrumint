@@ -13,7 +13,7 @@ const STORAGE_KEY_APPS_SCRIPT_URL = 'sarabun_krumint_apps_script_url_v1';
 const GARUDA_SRC = './garuda.png';
 
 // 👉 นำ Web App URL ที่ Deploy จาก Google Apps Script มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติ:
-const DEFAULT_APPS_SCRIPT_URL = '';
+const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwYyDF0mzJbW_X2S02RhQcLuGkG8b-Bar727bA2vltM5QlsYhcHpbrCn7zk_q1auh12/exec';
 
 const DEFAULT_LAYOUT_CONFIG = {
   fontSizePt: 16,
