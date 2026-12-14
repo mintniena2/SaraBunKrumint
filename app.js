@@ -1,9 +1,9 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - คลิกแก้ไขรายชื่อ -> เด้ง Popup ตารางใหญ่เต็มจอ ป้องกันการกดพลาดนอกกรอบ
-// - โหมดร่าง (Draft) + ยืนยันก่อนปิดถ้ายังกรอก/บันทึกไม่เรียบร้อย
-// - รองรับคอลัมน์ คำนำหน้า, ชื่อ, นามสกุล, เรียนใคร, เรื่อง, รหัส, วุฒิ และปรับตามเอกสาร
-// - โหมดแอดมินออกแบบปุ่มหน้าเว็บ + ซิงค์ทุกเครื่องผ่าน Firebase Firestore
+// - ตารางป๊อปอัพ Excel + ป้องกันกดพลาดขณะกรอกไม่ครบ
+// - โหมดจัดบรรทัด / แก้ไขบนหน้ากระดาษ A4 เหมือน Word ก่อนสั่งพิมพ์ & โหลด .doc
+// - แผงแอดมินปรับช่องว่าง เว้นวรรค ย่อหน้า ขอบกระดาษ และบันทึกเป็นค่ามาตรฐานถาวร
+// - โหมดแอดมินออกแบบปุ่มหน้าเว็บ + รองรับ Cloud Sync (Firebase Firestore)
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
@@ -11,14 +11,29 @@ const STORAGE_KEY_SITE = 'sarabun_krumint_site_config_v3';
 const STORAGE_KEY_FIREBASE = 'sarabun_krumint_firebase_cfg_v1';
 const GARUDA_SRC = './garuda.png';
 
-// 👉 นำ Firebase Config จาก Firebase Console มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติทันทีที่เปิดเว็บ:
-const DEFAULT_FIREBASE_CONFIG = {
-  // apiKey: "AIzaSy...",
-  // authDomain: "your-app.firebaseapp.com",
-  // projectId: "your-app",
-  // storageBucket: "your-app.appspot.com",
-  // messagingSenderId: "123456789",
-  // appId: "1:123456789:web:abcdef"
+// 👉 นำ Firebase Config จาก Firebase Console มาวางที่นี่เมื่อต้องการซิงค์หลายเครื่อง:
+const DEFAULT_FIREBASE_CONFIG = {};
+
+const DEFAULT_LAYOUT_CONFIG = {
+  fontSizePt: 16,
+  lineHeight: 1.28,
+  marginTopCm: 2.5,
+  marginRightCm: 2.0,
+  marginBottomCm: 2.0,
+  marginLeftCm: 3.0,
+  memoMarginTopCm: 1.8,
+  attachmentMarginTopCm: 2.2,
+  attachmentMarginLeftCm: 2.5,
+  indentMm: 25,
+  paragraphGapPt: 6,
+  agencyTopCm: 2.25,
+  dateLeftPct: 42,
+  labelGapPx: 12,
+  signLeftPct: 22,
+  signGapPt: 38,
+  footerTopPt: 20,
+  closingLetterSpacingPx: -0.35,
+  closingNoWrap: true
 };
 
 const MASTER_COLUMNS = [
@@ -45,6 +60,7 @@ const DEFAULT_TEMPLATES = [
     includeAttachmentList: true,
     attachmentTitle: 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา',
     signOffPhrase: 'ขอแสดงความนับถือ',
+    layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     tableColumns: [
       { key: 'prefix', label: 'คำนำหน้า' },
       { key: 'firstName', label: 'ชื่อ' },
@@ -88,6 +104,7 @@ const DEFAULT_TEMPLATES = [
     includeAttachmentList: false,
     attachmentTitle: 'บัญชีรายชื่อแนบท้ายบันทึกข้อความ',
     signOffPhrase: '',
+    layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     tableColumns: [
       { key: 'prefix', label: 'คำนำหน้า' },
       { key: 'firstName', label: 'ชื่อ' },
@@ -116,7 +133,7 @@ const DEFAULT_TEMPLATES = [
 
 const DEFAULT_SITE_CONFIG = {
   siteTitle: 'ระบบสร้างเอกสารราชการอัจฉริยะ',
-  siteSubtitle: 'TH Sarabun New 16pt · ขอบมาตรฐาน 3-2-2-2.5 ซม. · รองรับนำเข้า Excel หลายรายชื่อ',
+  siteSubtitle: 'TH Sarabun New 16pt · จัดบรรทัดบนหน้ากระดาษเหมือน Word ก่อนพิมพ์ได้ทันที',
   bannerText: '',
   adminPassword: 'admin1234',
   buttons: [
@@ -147,11 +164,13 @@ const DEFAULT_SITE_CONFIG = {
   ]
 };
 
-// State หลักของระบบ
+// State หลัก
 let templates = [];
 let siteConfig = JSON.parse(JSON.stringify(DEFAULT_SITE_CONFIG));
 let activeTemplateId = 'external-verify-letter';
 let fieldValues = {};
+let workingLayoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG);
+
 let peopleList = [
   {
     prefix: 'เด็กหญิง',
@@ -168,7 +187,6 @@ let peopleList = [
   }
 ];
 
-// Draft State สำหรับตารางป๊อปอัพ (กันกดพลาดแล้วหายก่อนบันทึก)
 let draftPeopleList = [];
 let excelModalOpen = false;
 let excelHasUnsavedChanges = false;
@@ -179,6 +197,11 @@ let includeCopyStamp = false;
 let autoBodySync = true;
 let customBodyText = '';
 let isAdminMode = false;
+
+// State สำหรับโหมดจัดบรรทัดบนหน้ากระดาษเหมือน Word & แผงตั้งค่าช่องไฟ
+let isWordEditMode = false;
+let isManualLayoutActive = false;
+let isLayoutPanelOpen = false;
 
 let firestoreDb = null;
 let cloudUnsubscribe = null;
@@ -225,15 +248,16 @@ function initCloudSync() {
     return;
   }
   try {
+    let fbApp;
     if (!firebase.apps.length) {
-      firebase.initializeApp(cfg);
+      fbApp = firebase.initializeApp(cfg);
     } else {
       const existing = firebase.app();
-      if (existing.options.projectId !== cfg.projectId) {
-        firebase.initializeApp(cfg, `app_${Date.now()}`);
-      }
+      fbApp = existing.options.projectId === cfg.projectId
+        ? existing
+        : firebase.initializeApp(cfg, `app_${Date.now()}`);
     }
-    firestoreDb = firebase.firestore();
+    firestoreDb = fbApp.firestore();
     const docRef = firestoreDb.collection('sarabun_krumint').doc('shared_state');
 
     if (cloudUnsubscribe) cloudUnsubscribe();
@@ -255,13 +279,16 @@ function initCloudSync() {
             applySiteConfigToUI();
           }
           if (Array.isArray(data.templates) && data.templates.length > 0) {
-            templates = data.templates.map(ensureTemplateColumns);
+            templates = data.templates.map(ensureTemplateDefaults);
             localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
             renderTemplateDropdown();
             const currentExists = templates.some((t) => t.id === activeTemplateId);
             if (!currentExists && templates[0]) {
               selectTemplate(templates[0].id);
-            } else {
+            } else if (!isManualLayoutActive) {
+              workingLayoutConfig = getTemplateLayoutConfig(getActiveTemplate());
+              applyLayoutStylesToDocument(workingLayoutConfig);
+              syncLayoutPanelInputs();
               renderPeopleSummaryBox();
               renderPreview();
             }
@@ -298,12 +325,17 @@ async function pushStateToCloud() {
   }
 }
 
-function ensureTemplateColumns(tpl) {
+function ensureTemplateDefaults(tpl) {
   if (!tpl) return tpl;
   if (!Array.isArray(tpl.tableColumns) || tpl.tableColumns.length === 0) {
     tpl.tableColumns = MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label }));
   }
+  tpl.layoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG, tpl.layoutConfig || {});
   return tpl;
+}
+
+function getTemplateLayoutConfig(tpl) {
+  return Object.assign({}, DEFAULT_LAYOUT_CONFIG, (tpl && tpl.layoutConfig) || {});
 }
 
 function loadLocalState() {
@@ -312,14 +344,14 @@ function loadLocalState() {
     if (rawTpl) {
       const parsed = JSON.parse(rawTpl);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        templates = parsed.map(ensureTemplateColumns);
+        templates = parsed.map(ensureTemplateDefaults);
       }
     }
   } catch (e) {
     console.warn('loadTemplates error:', e);
   }
   if (templates.length === 0) {
-    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateColumns);
+    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateDefaults);
     localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
   }
 
@@ -362,7 +394,7 @@ function saveSiteConfig(syncCloud = true) {
 function convertLegacyTemplate(item) {
   if (!item || typeof item !== 'object' || typeof item.name !== 'string') return null;
   if (Array.isArray(item.fields)) {
-    return ensureTemplateColumns(Object.assign({}, item, { isSystem: Boolean(item.isSystem) }));
+    return ensureTemplateDefaults(Object.assign({}, item, { isSystem: Boolean(item.isSystem) }));
   }
   if (typeof item.bodyTemplate !== 'string') return null;
 
@@ -400,7 +432,7 @@ function convertLegacyTemplate(item) {
         { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' }
       ];
 
-  return ensureTemplateColumns({
+  return ensureTemplateDefaults({
     id: String(item.id || `imported-${Date.now()}-${Math.floor(Math.random() * 1000)}`),
     name: String(item.name),
     shortName: String(item.shortName || item.name).slice(0, 60),
@@ -410,6 +442,7 @@ function convertLegacyTemplate(item) {
     includeAttachmentList: Boolean(item.includeAttachmentList || cleanBody.includes('{{table}}')),
     attachmentTitle: String(item.attachmentTitle || 'บัญชีรายชื่อนักศึกษาแนบท้าย'),
     signOffPhrase: category === 'external' ? 'ขอแสดงความนับถือ' : '',
+    layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     tableColumns: MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
     fields: [
       ...baseFields,
@@ -556,14 +589,203 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. การแสดงผลกระดาษ A4 และส่งออก Word
+// 3. ระบบจัดระยะช่องว่าง/ย่อหน้า/ขอบกระดาษ & โหมดแก้ไขเหมือน Word
+// ==========================================
+
+function applyLayoutStylesToDocument(cfg) {
+  const root = document.documentElement;
+  root.style.setProperty('--doc-font-size', `${cfg.fontSizePt}pt`);
+  root.style.setProperty('--doc-line-height', `${cfg.lineHeight}`);
+  root.style.setProperty('--doc-indent', `${cfg.indentMm}mm`);
+  root.style.setProperty('--doc-closing-spacing', `${cfg.closingLetterSpacingPx}px`);
+
+  const styleEl = document.getElementById('dynamicPrintPageStyle');
+  if (styleEl) {
+    styleEl.textContent = `
+      @media screen {
+        .a4-page-external { padding: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm !important; }
+        .a4-page-memo { padding: ${cfg.memoMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm !important; }
+        .a4-page-attachment { padding: ${cfg.attachmentMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.attachmentMarginLeftCm}cm !important; }
+      }
+      @media print {
+        @page { size: A4 portrait; margin: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm; }
+        @page attachment { size: A4 portrait; margin: ${cfg.attachmentMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.attachmentMarginLeftCm}cm; }
+      }
+    `;
+  }
+}
+
+function syncLayoutPanelInputs() {
+  const cfg = workingLayoutConfig;
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+  };
+  setVal('lyFontSizePt', cfg.fontSizePt);
+  setVal('lyLineHeight', cfg.lineHeight);
+  setVal('lyIndentMm', cfg.indentMm);
+  setVal('lyParagraphGapPt', cfg.paragraphGapPt);
+  setVal('lyMarginTopCm', cfg.marginTopCm);
+  setVal('lyMarginLeftCm', cfg.marginLeftCm);
+  setVal('lyMarginRightCm', cfg.marginRightCm);
+  setVal('lyMarginBottomCm', cfg.marginBottomCm);
+  setVal('lyAgencyTopCm', cfg.agencyTopCm);
+  setVal('lyDateLeftPct', cfg.dateLeftPct);
+  setVal('lyLabelGapPx', cfg.labelGapPx);
+  setVal('lySignGapPt', cfg.signGapPt);
+  setVal('lySignLeftPct', cfg.signLeftPct);
+  setVal('lyFooterTopPt', cfg.footerTopPt);
+  setVal('lyClosingLetterSpacingPx', cfg.closingLetterSpacingPx);
+  const chk = document.getElementById('lyClosingNoWrap');
+  if (chk) chk.checked = Boolean(cfg.closingNoWrap);
+}
+
+function readLayoutPanelInputs() {
+  const num = (id, fallback) => {
+    const el = document.getElementById(id);
+    if (!el) return fallback;
+    const v = parseFloat(el.value);
+    return Number.isFinite(v) ? v : fallback;
+  };
+  workingLayoutConfig = Object.assign({}, workingLayoutConfig, {
+    fontSizePt: num('lyFontSizePt', DEFAULT_LAYOUT_CONFIG.fontSizePt),
+    lineHeight: num('lyLineHeight', DEFAULT_LAYOUT_CONFIG.lineHeight),
+    indentMm: num('lyIndentMm', DEFAULT_LAYOUT_CONFIG.indentMm),
+    paragraphGapPt: num('lyParagraphGapPt', DEFAULT_LAYOUT_CONFIG.paragraphGapPt),
+    marginTopCm: num('lyMarginTopCm', DEFAULT_LAYOUT_CONFIG.marginTopCm),
+    marginLeftCm: num('lyMarginLeftCm', DEFAULT_LAYOUT_CONFIG.marginLeftCm),
+    marginRightCm: num('lyMarginRightCm', DEFAULT_LAYOUT_CONFIG.marginRightCm),
+    marginBottomCm: num('lyMarginBottomCm', DEFAULT_LAYOUT_CONFIG.marginBottomCm),
+    agencyTopCm: num('lyAgencyTopCm', DEFAULT_LAYOUT_CONFIG.agencyTopCm),
+    dateLeftPct: num('lyDateLeftPct', DEFAULT_LAYOUT_CONFIG.dateLeftPct),
+    labelGapPx: num('lyLabelGapPx', DEFAULT_LAYOUT_CONFIG.labelGapPx),
+    signGapPt: num('lySignGapPt', DEFAULT_LAYOUT_CONFIG.signGapPt),
+    signLeftPct: num('lySignLeftPct', DEFAULT_LAYOUT_CONFIG.signLeftPct),
+    footerTopPt: num('lyFooterTopPt', DEFAULT_LAYOUT_CONFIG.footerTopPt),
+    closingLetterSpacingPx: num('lyClosingLetterSpacingPx', DEFAULT_LAYOUT_CONFIG.closingLetterSpacingPx),
+    closingNoWrap: Boolean(document.getElementById('lyClosingNoWrap')?.checked)
+  });
+}
+
+function updateWordEditStatusUI() {
+  const toggleBtn = document.getElementById('toggleWordEditBtn');
+  const ribbon = document.getElementById('wordRibbon');
+  const resetBtn = document.getElementById('resetWordEditBtn');
+  const editedBadge = document.getElementById('editedLayoutBadge');
+
+  if (isWordEditMode) {
+    toggleBtn.textContent = '✅ จบโหมดจัดบรรทัด (ล็อกหน้ากระดาษ)';
+    toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg shadow-xs cursor-pointer transition';
+    ribbon.classList.remove('hidden');
+    ribbon.classList.add('flex');
+  } else {
+    toggleBtn.textContent = '✏️ จัดบรรทัด / แก้ไขบนหน้ากระดาษ (เหมือน Word)';
+    toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition';
+    ribbon.classList.add('hidden');
+    ribbon.classList.remove('flex');
+  }
+
+  if (isManualLayoutActive) {
+    resetBtn.classList.remove('hidden');
+    editedBadge.classList.remove('hidden');
+  } else {
+    resetBtn.classList.add('hidden');
+    editedBadge.classList.add('hidden');
+  }
+
+  document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((pageEl) => {
+    if (isWordEditMode) {
+      pageEl.setAttribute('contenteditable', 'true');
+      pageEl.setAttribute('spellcheck', 'false');
+      pageEl.classList.add('is-word-editing');
+    } else {
+      pageEl.removeAttribute('contenteditable');
+      pageEl.classList.remove('is-word-editing');
+    }
+  });
+}
+
+function execWordCommand(cmd, val = null) {
+  if (!isWordEditMode) return;
+  document.execCommand(cmd, false, val);
+  markManualLayoutDirty();
+}
+
+function markManualLayoutDirty() {
+  if (!isManualLayoutActive) {
+    isManualLayoutActive = true;
+    updateWordEditStatusUI();
+  }
+}
+
+function toggleParagraphIndentAtCaret() {
+  if (!isWordEditMode) return;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  let node = sel.anchorNode;
+  if (node && node.nodeType === 3) node = node.parentElement;
+  while (node && node.parentElement && !node.classList?.contains('a4-page')) {
+    const tag = node.tagName;
+    if (tag === 'P' || tag === 'DIV') {
+      if (node.hasAttribute('data-doc-region') && node.getAttribute('data-doc-region') === 'body') {
+        break;
+      }
+      const hasClassIndent = node.classList.contains('doc-indent') || node.classList.contains('doc-indent-singleline');
+      const curIndent = node.style.textIndent;
+      if (hasClassIndent || (curIndent && curIndent !== '0px' && curIndent !== '0mm' && curIndent !== '0')) {
+        node.classList.remove('doc-indent', 'doc-indent-singleline');
+        node.style.textIndent = '0px';
+      } else {
+        node.style.textIndent = `${workingLayoutConfig.indentMm}mm`;
+      }
+      markManualLayoutDirty();
+      return;
+    }
+    node = node.parentElement;
+  }
+}
+
+function insertHtmlAtCaret(htmlStr) {
+  if (!isWordEditMode) return;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const anchorEl = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+  if (!anchorEl || !anchorEl.closest('#a4PreviewRoot .a4-page')) {
+    alert('กรุณาคลิกวางเคอร์เซอร์บนหน้ากระดาษ A4 ก่อนแทรก');
+    return;
+  }
+  document.execCommand('insertHTML', false, htmlStr);
+  markManualLayoutDirty();
+}
+
+function addBlankA4Page() {
+  const root = document.getElementById('a4PreviewRoot');
+  const pageCount = root.querySelectorAll('.a4-page').length;
+  const blank = document.createElement('div');
+  blank.className = 'a4-page a4-page-external';
+  blank.setAttribute('data-page-type', 'blank');
+  blank.setAttribute('data-page-idx', String(pageCount));
+  if (isWordEditMode) {
+    blank.setAttribute('contenteditable', 'true');
+    blank.setAttribute('spellcheck', 'false');
+    blank.classList.add('is-word-editing');
+  }
+  blank.innerHTML = `<div data-doc-region="blankBody"><p class="doc-indent" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0;">(พิมพ์ข้อความหรือจัดหน้าเพิ่มเติมในหน้านี้...)</p></div><div></div>`;
+  root.appendChild(blank);
+  markManualLayoutDirty();
+  blank.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ==========================================
+// 4. การแสดงผลกระดาษ A4 และส่งออก Word
 // ==========================================
 
 function renderGarudaHtml(sizeCm) {
   return `<img src="${GARUDA_SRC}" alt="ตราครุฑ" style="height:${sizeCm}cm; width:auto; display:block; margin:0 auto; object-fit:contain;" onerror="this.style.display='none'" />`;
 }
 
-function renderExternalPageHtml(tpl, vals, person) {
+function renderExternalPageHtml(tpl, vals, person, pageIdx = 0) {
+  const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
   const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
   const agencyName = resolveTokens(eff.agencyName || '', eff, person, tpl);
@@ -580,54 +802,54 @@ function renderExternalPageHtml(tpl, vals, person) {
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
-  <div class="a4-page a4-page-external">
+  <div class="a4-page a4-page-external" data-page-type="external" data-page-idx="${pageIdx}">
     <div>
-      ${includeCopyStamp ? '<div style="text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin-bottom:4pt;">สำเนา</div>' : ''}
+      ${includeCopyStamp ? '<div data-doc-region="copyStamp" style="text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin-bottom:4pt;">สำเนา</div>' : ''}
       <div class="ext-header-grid">
-        <div style="align-self:end; padding-bottom:2pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
+        <div data-doc-region="docNumber" style="align-self:end; padding-bottom:2pt;">ที่&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
         <div style="display:flex; justify-content:center;">${renderGarudaHtml(3)}</div>
-        <div style="padding-top:2.25cm; padding-left:4pt; line-height:1.24;">
+        <div data-doc-region="agencyBlock" style="padding-top:${cfg.agencyTopCm}cm; padding-left:4pt; line-height:1.24;">
           <div>${escapeHtml(agencyName)}</div>
           <div>${escapeHtml(agencyAddress)}</div>
         </div>
       </div>
 
-      <div class="ext-date-row">${escapeHtml(docDate)}</div>
+      <div class="ext-date-row" data-doc-region="docDate" style="padding-left:${cfg.dateLeftPct}%;">${escapeHtml(docDate)}</div>
 
-      <div style="display:flex; align-items:baseline; gap:12px; margin-bottom:4pt;">
+      <div style="display:flex; align-items:baseline; gap:${cfg.labelGapPx}px; margin-bottom:4pt;">
         <span style="white-space:nowrap;">เรื่อง</span>
-        <span style="flex:1;">${escapeHtml(subject)}</span>
+        <span data-doc-region="subject" style="flex:1;">${escapeHtml(subject)}</span>
       </div>
 
-      <div style="display:flex; align-items:baseline; gap:12px; margin-bottom:4pt;">
+      <div style="display:flex; align-items:baseline; gap:${cfg.labelGapPx}px; margin-bottom:4pt;">
         <span style="white-space:nowrap;">เรียน</span>
-        <span style="flex:1;">${escapeHtml(recipient)}</span>
+        <span data-doc-region="recipient" style="flex:1;">${escapeHtml(recipient)}</span>
       </div>
 
       ${attachments ? `
-      <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:6pt;">
+      <div style="display:flex; align-items:flex-start; gap:${cfg.labelGapPx}px; margin-bottom:6pt;">
         <span style="white-space:nowrap;">สิ่งที่ส่งมาด้วย</span>
-        <div style="flex:1;">${escapeHtml(attachments)}</div>
+        <div data-doc-region="attachments" style="flex:1;">${escapeHtml(attachments)}</div>
       </div>` : ''}
 
-      <div style="margin-top:6pt;">
+      <div data-doc-region="body" style="margin-top:6pt;">
         ${paragraphs.map((p) => {
-          const isClosing = p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
-          return `<p class="${isClosing ? 'doc-indent-singleline' : 'doc-indent'}" style="margin:0 0 6pt 0;">${escapeHtml(p)}</p>`;
+          const isClosing = cfg.closingNoWrap && p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
+          return `<p class="${isClosing ? 'doc-indent-singleline' : 'doc-indent'}" style="margin:0 0 ${cfg.paragraphGapPt}pt 0;">${escapeHtml(p)}</p>`;
         }).join('')}
       </div>
 
-      <div class="ext-sign-grid">
+      <div class="ext-sign-grid" style="grid-template-columns:${cfg.signLeftPct}% ${100 - cfg.signLeftPct}%;">
         <div></div>
-        <div style="text-align:center; line-height:1.3;">
-          <div style="margin-bottom:38pt;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</div>
+        <div data-doc-region="signerBlock" style="text-align:center; line-height:1.3;">
+          <div style="margin-bottom:${cfg.signGapPt}pt;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</div>
           <div>(${escapeHtml(signerName || '.............................................')})</div>
           <div>${escapeHtml(signerPosition)}</div>
         </div>
       </div>
     </div>
 
-    <div style="margin-top:20pt; font-size:16pt; line-height:1.28;">
+    <div data-doc-region="footerBlock" style="margin-top:${cfg.footerTopPt}pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
       ${footerEmail ? `<div>ไปรษณีย์อิเล็กทรอนิกส์ : ${escapeHtml(footerEmail)}</div>` : ''}
@@ -635,7 +857,8 @@ function renderExternalPageHtml(tpl, vals, person) {
   </div>`;
 }
 
-function renderMemoPageHtml(tpl, vals, person) {
+function renderMemoPageHtml(tpl, vals, person, pageIdx = 0) {
+  const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
   const department = resolveTokens(eff.department || eff.agencyName || '', eff, person, tpl);
   const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
@@ -647,30 +870,30 @@ function renderMemoPageHtml(tpl, vals, person) {
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
-  <div class="a4-page a4-page-memo">
-    ${includeCopyStamp ? '<div style="text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin-bottom:4pt;">สำเนา</div>' : ''}
+  <div class="a4-page a4-page-memo" data-page-type="memo" data-page-idx="${pageIdx}">
+    ${includeCopyStamp ? '<div data-doc-region="copyStamp" style="text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin-bottom:4pt;">สำเนา</div>' : ''}
     <div style="position:relative; display:flex; align-items:flex-end; justify-content:center; min-height:1.6cm; margin-bottom:10pt;">
       <div style="position:absolute; left:0; bottom:0;">${renderGarudaHtml(1.5)}</div>
       <div style="font-size:29pt; font-weight:bold; line-height:1;">บันทึกข้อความ</div>
     </div>
 
-    <div style="margin-bottom:3pt;"><b>ส่วนราชการ</b>&nbsp;&nbsp;${escapeHtml(department)}</div>
+    <div data-doc-region="agencyBlock" style="margin-bottom:3pt;"><b>ส่วนราชการ</b>&nbsp;&nbsp;${escapeHtml(department)}</div>
     <div style="display:grid; grid-template-columns:52% 48%; margin-bottom:3pt;">
-      <div><b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
-      <div><b>วันที่</b>&nbsp;&nbsp;${escapeHtml(docDate)}</div>
+      <div data-doc-region="docNumber"><b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
+      <div data-doc-region="docDate"><b>วันที่</b>&nbsp;&nbsp;${escapeHtml(docDate)}</div>
     </div>
-    <div style="border-bottom:1px solid #111; padding-bottom:4pt; margin-bottom:8pt;">
+    <div data-doc-region="subject" style="border-bottom:1px solid #111; padding-bottom:4pt; margin-bottom:8pt;">
       <b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}
     </div>
-    <div style="margin-bottom:8pt;"><b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}</div>
+    <div data-doc-region="recipient" style="margin-bottom:8pt;"><b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}</div>
 
-    <div>
-      ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 8pt 0;">${escapeHtml(p)}</p>`).join('')}
+    <div data-doc-region="body">
+      ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 ${cfg.paragraphGapPt}pt 0;">${escapeHtml(p)}</p>`).join('')}
     </div>
 
-    <div style="display:grid; grid-template-columns:42% 58%; margin-top:26pt;">
+    <div style="display:grid; grid-template-columns:${Math.max(25, cfg.signLeftPct + 15)}% ${Math.min(75, 85 - cfg.signLeftPct)}%; margin-top:26pt;">
       <div></div>
-      <div style="text-align:center; line-height:1.4;">
+      <div data-doc-region="signerBlock" style="text-align:center; line-height:1.4;">
         <div>(ลงชื่อ)......................................................</div>
         <div style="margin-top:4pt;">(${escapeHtml(signerName || '.............................................')})</div>
         <div>${escapeHtml(signerPosition)}</div>
@@ -679,7 +902,8 @@ function renderMemoPageHtml(tpl, vals, person) {
   </div>`;
 }
 
-function renderAttachmentPageHtml(tpl, vals, rows) {
+function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
+  const cfg = workingLayoutConfig;
   const agencyName = resolveTokens(vals.agencyName || vals.department || '', vals, rows[0], tpl);
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
   const effectiveRows = rows.length > 0
@@ -697,13 +921,13 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
     </tr>`).join('');
 
   return `
-  <div class="a4-page a4-page-attachment">
-    <div style="text-align:center; margin-bottom:10pt; line-height:1.35;">
-      <div style="font-size:16pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
-      <div style="font-size:16pt; font-weight:bold;">${escapeHtml(title)}</div>
+  <div class="a4-page a4-page-attachment" data-page-type="attachment" data-page-idx="${pageIdx}">
+    <div data-doc-region="attachmentHeader" style="text-align:center; margin-bottom:10pt; line-height:1.35;">
+      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
+      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold;">${escapeHtml(title)}</div>
     </div>
 
-    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:16pt; line-height:1.3;">
+    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
       <thead>
         <tr>
           <th style="border:1px solid #111; padding:5pt; width:7%; text-align:center; font-weight:bold;">ที่</th>
@@ -717,7 +941,7 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
       <tbody>${rowsHtml}</tbody>
     </table>
 
-    <div style="padding-left:14mm; margin-bottom:18pt; font-size:16pt;">
+    <div style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt;">
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:6pt;">
         <span class="square-checkbox"></span>
         <span>สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............ ราย</span>
@@ -728,9 +952,9 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
       </div>
     </div>
 
-    <div style="margin-bottom:22pt; font-size:16pt;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
+    <div style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
 
-    <div style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:16pt; line-height:1.4;">
+    <div style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4;">
       <div></div>
       <div>
         <div style="margin-bottom:16pt;">
@@ -744,11 +968,20 @@ function renderAttachmentPageHtml(tpl, vals, rows) {
       </div>
     </div>
 
-    <div style="text-align:center; font-size:16pt; margin-top:20pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
+    <div style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
   </div>`;
 }
 
-function renderPreview() {
+function renderPreview(forceResetManual = false) {
+  if (forceResetManual) {
+    isManualLayoutActive = false;
+  }
+  if (isManualLayoutActive) {
+    // ไม่เขียนทับหน้าที่ผู้ใช้กำลังจัดบรรทัดเอง
+    updateWordEditStatusUI();
+    return;
+  }
+
   const tpl = getActiveTemplate();
   if (!tpl) return;
   const pages = [];
@@ -756,24 +989,25 @@ function renderPreview() {
   if (printMode === 'individual' && peopleList.length > 0) {
     peopleList.forEach((person) => {
       pages.push(tpl.category === 'memo'
-        ? renderMemoPageHtml(tpl, fieldValues, person)
-        : renderExternalPageHtml(tpl, fieldValues, person));
+        ? renderMemoPageHtml(tpl, fieldValues, person, pages.length)
+        : renderExternalPageHtml(tpl, fieldValues, person, pages.length));
       if (includeAttachment) {
-        pages.push(renderAttachmentPageHtml(tpl, fieldValues, [person]));
+        pages.push(renderAttachmentPageHtml(tpl, fieldValues, [person], pages.length));
       }
     });
   } else {
     pages.push(tpl.category === 'memo'
-      ? renderMemoPageHtml(tpl, fieldValues, peopleList[0])
-      : renderExternalPageHtml(tpl, fieldValues, peopleList[0]));
+      ? renderMemoPageHtml(tpl, fieldValues, peopleList[0], pages.length)
+      : renderExternalPageHtml(tpl, fieldValues, peopleList[0], pages.length));
     if (includeAttachment) {
-      pages.push(renderAttachmentPageHtml(tpl, fieldValues, peopleList));
+      pages.push(renderAttachmentPageHtml(tpl, fieldValues, peopleList, pages.length));
     }
   }
 
   document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
   document.getElementById('previewMetaLabel').textContent =
     `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
+  updateWordEditStatusUI();
 }
 
 async function loadGarudaDataUrl() {
@@ -797,7 +1031,122 @@ async function loadGarudaDataUrl() {
   });
 }
 
+// แปลงพื้นที่ที่ผู้ใช้แก้ไขใน Word-Edit Mode ให้สะอาดและเข้ากับ MS Word
+function normalizeRegionHtmlForWord(rawHtml, cfg) {
+  const temp = document.createElement('div');
+  temp.innerHTML = rawHtml || '';
+  temp.querySelectorAll('.doc-indent').forEach((el) => {
+    el.style.textIndent = `${cfg.indentMm}mm`;
+    el.style.textAlign = el.style.textAlign || 'left';
+    if (!el.style.margin) el.style.margin = `0 0 ${cfg.paragraphGapPt}pt 0`;
+  });
+  temp.querySelectorAll('.doc-indent-singleline').forEach((el) => {
+    el.style.textIndent = `${cfg.indentMm}mm`;
+    el.style.textAlign = el.style.textAlign || 'left';
+    if (cfg.closingNoWrap) el.style.whiteSpace = 'nowrap';
+    el.style.letterSpacing = `${cfg.closingLetterSpacingPx}px`;
+    if (!el.style.margin) el.style.margin = `0 0 ${cfg.paragraphGapPt}pt 0`;
+  });
+  return temp.innerHTML;
+}
+
+function buildExternalWordFromPageEl(pageEl, garudaPng, cfg) {
+  const getRegion = (name) => {
+    const el = pageEl.querySelector(`[data-doc-region="${name}"]`);
+    return el ? normalizeRegionHtmlForWord(el.innerHTML, cfg) : '';
+  };
+  const copyStamp = getRegion('copyStamp');
+  const docNumber = getRegion('docNumber');
+  const agencyBlock = getRegion('agencyBlock');
+  const docDate = getRegion('docDate');
+  const subject = getRegion('subject');
+  const recipient = getRegion('recipient');
+  const attachments = getRegion('attachments');
+  const body = getRegion('body');
+  const signerBlock = getRegion('signerBlock');
+  const footerBlock = getRegion('footerBlock');
+
+  return `
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">
+    ${copyStamp ? `<div style="text-align:center; color:#cc0000; font-size:24pt; font-weight:bold; margin-bottom:2pt;">${copyStamp}</div>` : ''}
+    <table style="width:100%; table-layout:fixed; border-collapse:collapse;">
+      <tr>
+        <td style="width:37.5%; vertical-align:bottom; padding-bottom:2pt;">${docNumber}</td>
+        <td style="width:18.75%; text-align:center; vertical-align:top;">
+          ${garudaPng ? `<img src="${garudaPng}" width="108" height="100" />` : ''}
+        </td>
+        <td style="width:43.75%; vertical-align:top; padding-top:${cfg.agencyTopCm}cm; padding-left:4pt; line-height:1.24;">
+          ${agencyBlock}
+        </td>
+      </tr>
+    </table>
+    <p style="margin:8pt 0 8pt ${cfg.dateLeftPct}%;">${docDate}</p>
+    <p style="margin:4pt 0;">เรื่อง&nbsp;&nbsp;&nbsp;${subject}</p>
+    <p style="margin:4pt 0;">เรียน&nbsp;&nbsp;&nbsp;${recipient}</p>
+    ${attachments ? `
+    <table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:${cfg.fontSizePt}pt;">
+      <tr>
+        <td style="width:19%; vertical-align:top;">สิ่งที่ส่งมาด้วย</td>
+        <td style="width:81%; vertical-align:top;">${attachments}</td>
+      </tr>
+    </table>` : ''}
+    <div style="margin-top:6pt;">${body}</div>
+    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:${cfg.fontSizePt}pt;">
+      <tr>
+        <td style="width:${cfg.signLeftPct}%;"></td>
+        <td style="width:${100 - cfg.signLeftPct}%; text-align:center;">${signerBlock}</td>
+      </tr>
+    </table>
+    <div style="margin-top:${cfg.footerTopPt}pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
+      ${footerBlock}
+    </div>
+  </div>`;
+}
+
+function buildMemoWordFromPageEl(pageEl, garudaPng, cfg) {
+  const getRegion = (name) => {
+    const el = pageEl.querySelector(`[data-doc-region="${name}"]`);
+    return el ? normalizeRegionHtmlForWord(el.innerHTML, cfg) : '';
+  };
+  const copyStamp = getRegion('copyStamp');
+  const agencyBlock = getRegion('agencyBlock');
+  const docNumber = getRegion('docNumber');
+  const docDate = getRegion('docDate');
+  const subject = getRegion('subject');
+  const recipient = getRegion('recipient');
+  const body = getRegion('body');
+  const signerBlock = getRegion('signerBlock');
+
+  return `
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">
+    ${copyStamp ? `<div style="text-align:center; color:#cc0000; font-size:22pt; font-weight:bold; margin-bottom:4pt;">${copyStamp}</div>` : ''}
+    <table style="width:100%; border-collapse:collapse;">
+      <tr>
+        <td style="width:20%; vertical-align:bottom;">${garudaPng ? `<img src="${garudaPng}" width="54" height="50" />` : ''}</td>
+        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;">บันทึกข้อความ</td>
+      </tr>
+    </table>
+    <p style="margin:8pt 0 2pt 0;">${agencyBlock}</p>
+    <table style="width:100%; border-collapse:collapse; margin-bottom:2pt;">
+      <tr>
+        <td style="width:52%; padding:0;">${docNumber}</td>
+        <td style="width:48%; padding:0;">${docDate}</td>
+      </tr>
+    </table>
+    <p style="margin:2pt 0 6pt 0; border-bottom:1pt solid #111; padding-bottom:4pt;">${subject}</p>
+    <p style="margin:8pt 0 6pt 0;">${recipient}</p>
+    <div>${body}</div>
+    <table style="width:100%; border-collapse:collapse; margin-top:22pt;">
+      <tr>
+        <td style="width:${Math.max(25, cfg.signLeftPct + 15)}%;"></td>
+        <td style="width:${Math.min(75, 85 - cfg.signLeftPct)}%; text-align:center;">${signerBlock}</td>
+      </tr>
+    </table>
+  </div>`;
+}
+
 function buildExternalWordHtml(tpl, vals, person, garudaPng) {
+  const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
   const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
   const agencyName = resolveTokens(eff.agencyName || '', eff, person, tpl);
@@ -814,7 +1163,7 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.28; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">
     ${includeCopyStamp ? '<div style="text-align:center; color:#cc0000; font-size:24pt; font-weight:bold; margin-bottom:2pt;">สำเนา</div>' : ''}
     <table style="width:100%; table-layout:fixed; border-collapse:collapse;">
       <tr>
@@ -822,36 +1171,36 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
         <td style="width:18.75%; text-align:center; vertical-align:top;">
           ${garudaPng ? `<img src="${garudaPng}" width="108" height="100" />` : ''}
         </td>
-        <td style="width:43.75%; vertical-align:top; padding-top:2.25cm; padding-left:4pt; line-height:1.24;">
+        <td style="width:43.75%; vertical-align:top; padding-top:${cfg.agencyTopCm}cm; padding-left:4pt; line-height:1.24;">
           ${escapeHtml(agencyName)}<br/>${escapeHtml(agencyAddress)}
         </td>
       </tr>
     </table>
-    <p style="margin:8pt 0 8pt 42%;">${escapeHtml(docDate)}</p>
+    <p style="margin:8pt 0 8pt ${cfg.dateLeftPct}%;">${escapeHtml(docDate)}</p>
     <p style="margin:4pt 0;">เรื่อง&nbsp;&nbsp;&nbsp;${escapeHtml(subject)}</p>
     <p style="margin:4pt 0;">เรียน&nbsp;&nbsp;&nbsp;${escapeHtml(recipient)}</p>
     ${attachments ? `
-    <table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:16pt;">
+    <table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:${cfg.fontSizePt}pt;">
       <tr>
         <td style="width:19%; vertical-align:top;">สิ่งที่ส่งมาด้วย</td>
         <td style="width:81%; vertical-align:top;">${escapeHtml(attachments)}</td>
       </tr>
     </table>` : ''}
     ${paragraphs.map((p) => {
-      const isClosing = p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
-      return `<p style="margin:0 0 6pt 0; text-indent:2.5cm; text-align:left;${isClosing ? ' letter-spacing:-0.35pt; white-space:nowrap;' : ''}">${escapeHtml(p)}</p>`;
+      const isClosing = cfg.closingNoWrap && p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
+      return `<p style="margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; text-align:left;${isClosing ? ` letter-spacing:${cfg.closingLetterSpacingPx}px; white-space:nowrap;` : ''}">${escapeHtml(p)}</p>`;
     }).join('')}
-    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:16pt;">
+    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:${cfg.fontSizePt}pt;">
       <tr>
-        <td style="width:22%;"></td>
-        <td style="width:78%; text-align:center;">
-          <p style="margin:0 0 40pt 0;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</p>
+        <td style="width:${cfg.signLeftPct}%;"></td>
+        <td style="width:${100 - cfg.signLeftPct}%; text-align:center;">
+          <p style="margin:0 0 ${cfg.signGapPt}pt 0;">${escapeHtml(tpl.signOffPhrase || 'ขอแสดงความนับถือ')}</p>
           <p style="margin:0;">(${escapeHtml(signerName || '.............................................')})</p>
           <p style="margin:2pt 0 0 0;">${escapeHtml(signerPosition)}</p>
         </td>
       </tr>
     </table>
-    <div style="margin-top:24pt; font-size:16pt; line-height:1.28;">
+    <div style="margin-top:${cfg.footerTopPt}pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
       ${footerEmail ? `<div>ไปรษณีย์อิเล็กทรอนิกส์ : ${escapeHtml(footerEmail)}</div>` : ''}
@@ -860,6 +1209,7 @@ function buildExternalWordHtml(tpl, vals, person, garudaPng) {
 }
 
 function buildMemoWordHtml(tpl, vals, person, garudaPng) {
+  const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
   const department = resolveTokens(eff.department || eff.agencyName || '', eff, person, tpl);
   const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
@@ -871,7 +1221,7 @@ function buildMemoWordHtml(tpl, vals, person, garudaPng) {
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.3; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">
     ${includeCopyStamp ? '<div style="text-align:center; color:#cc0000; font-size:22pt; font-weight:bold; margin-bottom:4pt;">สำเนา</div>' : ''}
     <table style="width:100%; border-collapse:collapse;">
       <tr>
@@ -888,11 +1238,11 @@ function buildMemoWordHtml(tpl, vals, person, garudaPng) {
     </table>
     <p style="margin:2pt 0 6pt 0; border-bottom:1pt solid #111; padding-bottom:4pt;"><b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}</p>
     <p style="margin:8pt 0 6pt 0;"><b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}</p>
-    ${paragraphs.map((p) => `<p style="margin:0 0 8pt 0; text-indent:2.5cm; text-align:left;">${escapeHtml(p)}</p>`).join('')}
+    ${paragraphs.map((p) => `<p style="margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; text-align:left;">${escapeHtml(p)}</p>`).join('')}
     <table style="width:100%; border-collapse:collapse; margin-top:22pt;">
       <tr>
-        <td style="width:45%;"></td>
-        <td style="width:55%; text-align:center;">
+        <td style="width:${Math.max(25, cfg.signLeftPct + 15)}%;"></td>
+        <td style="width:${Math.min(75, 85 - cfg.signLeftPct)}%; text-align:center;">
           <p style="margin:0;">(ลงชื่อ).......................................................</p>
           <p style="margin:4pt 0 0 0;">(${escapeHtml(signerName || '.............................................')})</p>
           <p style="margin:2pt 0 0 0;">${escapeHtml(signerPosition)}</p>
@@ -903,6 +1253,7 @@ function buildMemoWordHtml(tpl, vals, person, garudaPng) {
 }
 
 function buildAttachmentWordHtml(tpl, vals, rows) {
+  const cfg = workingLayoutConfig;
   const agencyName = resolveTokens(vals.agencyName || vals.department || '', vals, rows[0], tpl);
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
   const effectiveRows = rows.length > 0
@@ -920,12 +1271,12 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
     </tr>`).join('');
 
   return `
-  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:16pt; line-height:1.35; color:#111;">
+  <div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:1.35; color:#111;">
     <div style="text-align:center; margin-bottom:10pt;">
-      <div style="font-size:16pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
-      <div style="font-size:16pt; font-weight:bold;">${escapeHtml(title)}</div>
+      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
+      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold;">${escapeHtml(title)}</div>
     </div>
-    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:16pt;">
+    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt;">
       <thead>
         <tr>
           <th style="border:1pt solid #111; padding:5pt; width:7%; text-align:center;">ที่</th>
@@ -938,7 +1289,7 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
-    <table style="width:100%; border-collapse:collapse; margin:8pt 0 14pt 0; font-size:16pt;">
+    <table style="width:100%; border-collapse:collapse; margin:8pt 0 14pt 0; font-size:${cfg.fontSizePt}pt;">
       <tr>
         <td style="width:36pt; padding:3pt 0 3pt 18pt; vertical-align:middle;">
           <table style="border-collapse:collapse;"><tr><td style="width:11pt; height:11pt; border:1pt solid #111; font-size:1pt; line-height:11pt;">&nbsp;</td></tr></table>
@@ -953,7 +1304,7 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
       </tr>
     </table>
     <p style="margin:10pt 0 24pt 0;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</p>
-    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:16pt;">
+    <table style="width:100%; border-collapse:collapse; margin-top:16pt; font-size:${cfg.fontSizePt}pt;">
       <tr>
         <td style="width:22%;"></td>
         <td style="width:78%; text-align:left; padding-left:14pt;">
@@ -971,24 +1322,48 @@ function buildAttachmentWordHtml(tpl, vals, rows) {
 async function exportToWord() {
   const tpl = getActiveTemplate();
   if (!tpl) return;
+  const cfg = workingLayoutConfig;
   const garudaPng = await loadGarudaDataUrl();
   const sections = [];
 
-  if (printMode === 'individual' && peopleList.length > 0) {
-    peopleList.forEach((person) => {
-      sections.push(tpl.category === 'memo'
-        ? buildMemoWordHtml(tpl, fieldValues, person, garudaPng)
-        : buildExternalWordHtml(tpl, fieldValues, person, garudaPng));
-      if (includeAttachment) {
-        sections.push(buildAttachmentWordHtml(tpl, fieldValues, [person]));
+  if (isManualLayoutActive) {
+    // ดึงหน้าที่ผู้ใช้จัดบรรทัดเองจาก DOM ของหน้าจอไปสร้างเป็น Word (.doc)
+    const pageEls = document.querySelectorAll('#a4PreviewRoot .a4-page');
+    pageEls.forEach((pageEl) => {
+      const pType = pageEl.getAttribute('data-page-type');
+      if (pType === 'external') {
+        sections.push(buildExternalWordFromPageEl(pageEl, garudaPng, cfg));
+      } else if (pType === 'memo') {
+        sections.push(buildMemoWordFromPageEl(pageEl, garudaPng, cfg));
+      } else if (pType === 'blank') {
+        sections.push(`<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#111;">${normalizeRegionHtmlForWord(pageEl.innerHTML, cfg)}</div>`);
+      } else {
+        // หน้าบัญชีรายชื่อ
+        const clone = pageEl.cloneNode(true);
+        clone.removeAttribute('contenteditable');
+        clone.querySelectorAll('th, td').forEach((cell) => {
+          if (cell.style.border) cell.style.border = '1pt solid #111';
+        });
+        sections.push(`<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:1.35; color:#111;">${clone.innerHTML}</div>`);
       }
     });
   } else {
-    sections.push(tpl.category === 'memo'
-      ? buildMemoWordHtml(tpl, fieldValues, peopleList[0], garudaPng)
-      : buildExternalWordHtml(tpl, fieldValues, peopleList[0], garudaPng));
-    if (includeAttachment) {
-      sections.push(buildAttachmentWordHtml(tpl, fieldValues, peopleList));
+    if (printMode === 'individual' && peopleList.length > 0) {
+      peopleList.forEach((person) => {
+        sections.push(tpl.category === 'memo'
+          ? buildMemoWordHtml(tpl, fieldValues, person, garudaPng)
+          : buildExternalWordHtml(tpl, fieldValues, person, garudaPng));
+        if (includeAttachment) {
+          sections.push(buildAttachmentWordHtml(tpl, fieldValues, [person]));
+        }
+      });
+    } else {
+      sections.push(tpl.category === 'memo'
+        ? buildMemoWordHtml(tpl, fieldValues, peopleList[0], garudaPng)
+        : buildExternalWordHtml(tpl, fieldValues, peopleList[0], garudaPng));
+      if (includeAttachment) {
+        sections.push(buildAttachmentWordHtml(tpl, fieldValues, peopleList));
+      }
     }
   }
 
@@ -1001,9 +1376,9 @@ xmlns:w="urn:schemas-microsoft-com:office:word"
 xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="utf-8" /><title>${escapeHtml(tpl.shortName || tpl.name)}</title>
 <style>
-  @page Section1 { size: 21cm 29.7cm; margin: 2.5cm 2cm 2cm 3cm; mso-paper-source: 0; }
+  @page Section1 { size: 21cm 29.7cm; margin: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm; mso-paper-source: 0; }
   div.Section1 { page: Section1; }
-  body { font-family: 'TH Sarabun New', 'Sarabun', sans-serif; font-size: 16pt; }
+  body { font-family: 'TH Sarabun New', 'Sarabun', sans-serif; font-size: ${cfg.fontSizePt}pt; }
 </style></head>
 <body><div class="Section1">${joined}</div></body></html>`;
 
@@ -1020,7 +1395,7 @@ xmlns="http://www.w3.org/TR/REC-html40">
 }
 
 // ==========================================
-// 4. ระบบ Popup ตาราง Excel + กล่องสรุปแถบข้าง
+// 5. ระบบ Popup ตาราง Excel + กล่องสรุปแถบข้าง
 // ==========================================
 
 function createEmptyRow() {
@@ -1067,7 +1442,6 @@ function setRowCellValue(row, colKey, val) {
   }
 }
 
-// แสดงกล่องสรุปรายชื่อแบบอ่านง่ายใน Sidebar (คลิกแล้วเด้ง Popup ใหญ่ขึ้นมาแก้ไข)
 function renderPeopleSummaryBox() {
   const box = document.getElementById('peoplePreviewBox');
   const validRows = peopleList.filter((r) => getPersonFullName(r) || r.studentCode || r.recipient);
@@ -1184,7 +1558,6 @@ function renderPopupExcelTable(focusRowIdx = null) {
       updateModalRowCounter();
     });
 
-    // กด Enter เพื่อเลื่อนลงแถวถัดไปเหมือน Excel (ถ้าอยู่แถวสุดท้ายจะสร้างแถวใหม่ให้เลย)
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -1467,7 +1840,7 @@ function confirmPasteData() {
 }
 
 // ==========================================
-// 5. ระบบ Admin Designer (เพิ่ม/ลดปุ่มหน้าเว็บ, หัวเว็บ, คอลัมน์ตาราง)
+// 6. ระบบ Admin Designer (เพิ่ม/ลดปุ่มหน้าเว็บ, หัวเว็บ, คอลัมน์ตาราง)
 // ==========================================
 
 const BUTTON_COLOR_CLASSES = {
@@ -1758,7 +2131,7 @@ function closeAdminDesignerModal() {
 }
 
 // ==========================================
-// 6. การเลือกแบบฟอร์ม & จัดการ Template
+// 7. การเลือกแบบฟอร์ม & จัดการ Template
 // ==========================================
 
 function renderTemplateDropdown() {
@@ -1810,7 +2183,11 @@ function selectTemplate(tplId) {
   activeTemplateId = tplId;
   const tpl = getActiveTemplate();
   if (!tpl) return;
-  ensureTemplateColumns(tpl);
+  ensureTemplateDefaults(tpl);
+  workingLayoutConfig = getTemplateLayoutConfig(tpl);
+  applyLayoutStylesToDocument(workingLayoutConfig);
+  syncLayoutPanelInputs();
+
   fieldValues = {};
   (tpl.fields || []).forEach((f) => {
     fieldValues[f.key] = f.defaultValue || '';
@@ -1818,6 +2195,7 @@ function selectTemplate(tplId) {
   includeAttachment = Boolean(tpl.includeAttachmentList);
   includeCopyStamp = Boolean(tpl.includeCopyStampDefault);
   autoBodySync = true;
+  isManualLayoutActive = false;
   customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
 
   document.getElementById('includeAttachmentChk').checked = includeAttachment;
@@ -1827,7 +2205,7 @@ function selectTemplate(tplId) {
 
   renderDynamicFields();
   renderPeopleSummaryBox();
-  renderPreview();
+  renderPreview(true);
 }
 
 function renderManageList() {
@@ -1889,7 +2267,7 @@ function applyZoom(val) {
 }
 
 // ==========================================
-// 7. เริ่มต้นทำงาน (DOMContentLoaded)
+// 8. เริ่มต้นทำงาน (DOMContentLoaded)
 // ==========================================
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1907,11 +2285,99 @@ document.addEventListener('DOMContentLoaded', () => {
     selectTemplate(e.target.value);
   });
 
-  // คลิกกล่องสรุป หรือปุ่มเปิดตาราง -> เด้ง Popup ขนาดใหญ่
+  // ==========================================
+  // ควบคุมโหมดแก้ไขบนหน้ากระดาษเหมือน Word & แผงจัดช่องไฟ
+  // ==========================================
+  document.getElementById('toggleWordEditBtn').addEventListener('click', () => {
+    isWordEditMode = !isWordEditMode;
+    updateWordEditStatusUI();
+  });
+
+  document.getElementById('resetWordEditBtn').addEventListener('click', () => {
+    if (!confirm('ต้องการล้างการจัดบรรทัดที่แก้เองบนหน้ากระดาษ และดึงข้อมูลจากฟอร์มใหม่ใช่หรือไม่?')) return;
+    renderPreview(true);
+  });
+
+  document.getElementById('a4PreviewRoot').addEventListener('input', () => {
+    if (isWordEditMode) markManualLayoutDirty();
+  });
+
+  // ป้องกันปุ่มใน Word Ribbon แย่งโฟกัสจากข้อความที่เลือกอยู่
+  document.querySelectorAll('#wordRibbon button').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+  });
+
+  document.getElementById('wordBoldBtn').addEventListener('click', () => execWordCommand('bold'));
+  document.getElementById('wordItalicBtn').addEventListener('click', () => execWordCommand('italic'));
+  document.getElementById('wordUnderlineBtn').addEventListener('click', () => execWordCommand('underline'));
+  document.getElementById('wordAlignLeftBtn').addEventListener('click', () => execWordCommand('justifyLeft'));
+  document.getElementById('wordAlignCenterBtn').addEventListener('click', () => execWordCommand('justifyCenter'));
+  document.getElementById('wordAlignRightBtn').addEventListener('click', () => execWordCommand('justifyRight'));
+  document.getElementById('wordToggleIndentBtn').addEventListener('click', toggleParagraphIndentAtCaret);
+  document.getElementById('wordInsertTabBtn').addEventListener('click', () => insertHtmlAtCaret('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'));
+  document.getElementById('wordInsertNbspBtn').addEventListener('click', () => insertHtmlAtCaret('&nbsp;'));
+  document.getElementById('wordInsertLineBtn').addEventListener('click', () => insertHtmlAtCaret(`<p style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0;"><br/></p>`));
+  document.getElementById('wordAddBlankPageBtn').addEventListener('click', addBlankA4Page);
+
+  document.getElementById('toggleLayoutPanelBtn').addEventListener('click', () => {
+    isLayoutPanelOpen = !isLayoutPanelOpen;
+    const panel = document.getElementById('layoutInspectorPanel');
+    if (isLayoutPanelOpen) {
+      syncLayoutPanelInputs();
+      panel.classList.remove('hidden');
+    } else {
+      panel.classList.add('hidden');
+    }
+  });
+
+  const layoutInputIds = [
+    'lyFontSizePt', 'lyLineHeight', 'lyIndentMm', 'lyParagraphGapPt',
+    'lyMarginTopCm', 'lyMarginLeftCm', 'lyMarginRightCm', 'lyMarginBottomCm',
+    'lyAgencyTopCm', 'lyDateLeftPct', 'lyLabelGapPx', 'lySignGapPt',
+    'lySignLeftPct', 'lyFooterTopPt', 'lyClosingLetterSpacingPx', 'lyClosingNoWrap'
+  ];
+  layoutInputIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      readLayoutPanelInputs();
+      applyLayoutStylesToDocument(workingLayoutConfig);
+      if (!isManualLayoutActive) {
+        renderPreview();
+      }
+    });
+  });
+
+  document.getElementById('resetLayoutConfigBtn').addEventListener('click', () => {
+    workingLayoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG);
+    syncLayoutPanelInputs();
+    applyLayoutStylesToDocument(workingLayoutConfig);
+    if (!isManualLayoutActive) renderPreview();
+  });
+
+  document.getElementById('saveLayoutConfigBtn').addEventListener('click', () => {
+    if (!isAdminMode) {
+      if (confirm('การบันทึกทับค่ามาตรฐานของแบบฟอร์มต้องอยู่ในโหมดแอดมิน ต้องการเข้าสู่ระบบแอดมินตอนนี้หรือไม่?')) {
+        document.getElementById('adminLoginModal').classList.remove('hidden');
+        document.getElementById('adminLoginModal').classList.add('flex');
+        document.getElementById('adminPasswordInput').focus();
+      }
+      return;
+    }
+    const tpl = getActiveTemplate();
+    if (!tpl) return;
+    readLayoutPanelInputs();
+    tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
+    saveTemplates(true);
+    alert(`บันทึกค่าระยะช่องว่าง เว้นวรรค และย่อหน้าเป็นค่ามาตรฐานของแบบฟอร์ม "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว`);
+  });
+
+  // ==========================================
+  // ตารางป๊อปอัพ Excel
+  // ==========================================
   document.getElementById('openExcelModalBtn').addEventListener('click', () => openExcelModal());
   document.getElementById('peoplePreviewBox').addEventListener('click', () => openExcelModal());
 
-  // นำเข้า / ส่งออก Excel
   document.getElementById('excelFileInput').addEventListener('change', (e) => {
     handleExcelFileUpload(e.target.files[0], false);
     e.target.value = '';
@@ -1926,7 +2392,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('exportCurrentExcelBtn').addEventListener('click', () => exportTableToExcel(peopleList));
   document.getElementById('modalExportExcelBtn').addEventListener('click', () => exportTableToExcel(draftPeopleList));
 
-  // ปุ่มควบคุมภายใน Popup ตาราง
   document.getElementById('modalAddRowBtn').addEventListener('click', () => {
     draftPeopleList.push(createEmptyRow());
     setExcelUnsavedState(true);
@@ -1944,30 +2409,28 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('closeExcelModalBtn').addEventListener('click', attemptCancelExcelModal);
   document.getElementById('cancelExcelModalBtn').addEventListener('click', attemptCancelExcelModal);
 
-  // ป้องกันการคลิกพื้นหลังสีดำนอกกล่อง Popup แล้วหลุด/ปิดโดยไม่ตั้งใจ
   document.getElementById('excelModal').addEventListener('click', (e) => {
     if (e.target.id === 'excelModal') {
-      // ไม่ปิดหน้าต่าง และเน้นปุ่มบันทึกให้เห็นชัด
       const dlg = document.getElementById('excelModalDialog');
       dlg.classList.add('ring-4', 'ring-amber-400/70');
       setTimeout(() => dlg.classList.remove('ring-4', 'ring-amber-400/70'), 350);
     }
   });
 
-  // ป้องกันการกดปุ่ม Esc แล้ว Popup หายขณะกำลังพิมพ์ไม่ครบ
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && excelModalOpen) {
       e.preventDefault();
     }
   });
 
-  // Modal วางข้อมูลจาก Excel
   document.getElementById('modalPasteBtn').addEventListener('click', openPasteModal);
   document.getElementById('closePasteModalBtn').addEventListener('click', closePasteModal);
   document.getElementById('cancelPasteBtn').addEventListener('click', closePasteModal);
   document.getElementById('confirmPasteBtn').addEventListener('click', confirmPasteData);
 
-  // โหมดพิมพ์ & ออปชันเอกสาร
+  // ==========================================
+  // โหมดพิมพ์ & เนื้อหาด้านซ้าย
+  // ==========================================
   document.querySelectorAll('input[name="printMode"]').forEach((radio) => {
     radio.addEventListener('change', (e) => {
       printMode = e.target.value;
@@ -1999,7 +2462,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('autoBodySyncChk').checked = true;
     customBodyText = buildAutoBodyText(getActiveTemplate(), fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
-    renderPreview();
+    renderPreview(true);
   });
 
   document.getElementById('customBodyTextarea').addEventListener('input', (e) => {
@@ -2062,7 +2525,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('resetDefaultBtn').addEventListener('click', () => {
     if (!confirm('ต้องการรีเซ็ตกลับไปใช้แบบฟอร์มเริ่มต้นใช่หรือไม่?')) return;
-    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateColumns);
+    templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateDefaults);
     saveTemplates(true);
     renderTemplateDropdown();
     renderManageList();
