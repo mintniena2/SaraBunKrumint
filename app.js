@@ -1,9 +1,9 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - ปุ่มบันทึกฟอร์มเดียว (💾 บันทึกฟอร์ม) บันทึกครบทั้งข้อความ, ช่องไฟ, บรรทัดอิสระ และตาราง
+// - ปุ่มบันทึกฟอร์มเดียว (💾 บันทึกฟอร์ม) บันทึกครบทั้งข้อความ, ช่องไฟ, บรรทัดอิสระ, บีบอัดอักษร และตาราง
 // - ปุ่มนำเข้าข้อมูลลงฟอร์ม (📥 นำเข้าข้อมูลลงฟอร์ม) เติมรายชื่อ Excel ลงตารางเดิมโดยฟอร์มไม่ขยับ
-// - ปรับตารางบนหน้ากระดาษอิสระ (+แถว/+คอลัมน์/ความกว้าง/ความโปร่ง/เส้นขอบ) + รองรับ JSON attachmentColumns
-// - เชื่อมต่อ Google Sheets (Apps Script) เพื่อซิงค์ข้อมูลข้ามเครื่องไม่สูญหาย
+// - ฟังก์ชันจัดเต็มแนว + บีบอัด/คลายอัดตัวอักษร + ปรับขนาด A-/A+ เฉพาะจุดเหมือน Microsoft Word
+// - ปรับตารางบนหน้ากระดาษอิสระ (+แถว/+คอลัมน์/ความกว้าง/ความโปร่ง/เส้นขอบ) + ซิงค์ Google Sheets
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
@@ -14,7 +14,7 @@ const STORAGE_KEY_APPS_SCRIPT_URL = 'sarabun_krumint_apps_script_url_v1';
 const GARUDA_SRC = './garuda.png';
 
 // 👉 นำ Web App URL ที่ Deploy จาก Google Apps Script มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติ:
-const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwYyDF0mzJbW_X2S02RhQcLuGkG8b-Bar727bA2vltM5QlsYhcHpbrCn7zk_q1auh12/exec';
+const DEFAULT_APPS_SCRIPT_URL = '';
 
 const DEFAULT_LAYOUT_CONFIG = {
   fontSizePt: 16,
@@ -491,19 +491,6 @@ function setDataApplyStatus(text, isPending = false) {
     : 'text-[11px] text-center font-semibold text-emerald-700';
 }
 
-function getCleanPreviewHtmlClone() {
-  const root = document.getElementById('a4PreviewRoot');
-  if (!root) return '';
-  const clone = root.cloneNode(true);
-  clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
-  clone.querySelectorAll('.active-free-cell').forEach((el) => el.classList.remove('active-free-cell'));
-  clone.querySelectorAll('.a4-page').forEach((p) => {
-    p.removeAttribute('contenteditable');
-    p.classList.remove('is-word-editing');
-  });
-  return clone.innerHTML;
-}
-
 function captureCustomLineStylesFromDom(tpl) {
   if (!tpl) return;
   const styles = {};
@@ -534,7 +521,6 @@ async function saveUnifiedForm() {
   const tpl = getActiveTemplate();
   if (!tpl) return;
 
-  // 1. บันทึกค่าข้อความฝั่งซ้าย + เนื้อหา
   (tpl.fields || []).forEach((f) => {
     if (f.key in fieldValues) {
       f.defaultValue = fieldValues[f.key];
@@ -546,18 +532,14 @@ async function saveUnifiedForm() {
   tpl.includeAttachmentList = includeAttachment;
   tpl.includeCopyStampDefault = includeCopyStamp;
 
-  // 2. บันทึกค่าช่องว่าง/ย่อหน้า/ขอบกระดาษ
   readLayoutPanelInputs();
   tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
 
-  // 3. บันทึกระยะบรรทัดรายตัว + หน้ากระดาษต้นฉบับ (รวมตารางที่ปรับแต่งไว้)
   captureCustomLineStylesFromDom(tpl);
 
-  // เก็บเฉพาะชุดต้นฉบับ (หน้าหลัก 1 หน้า + หน้าบัญชีรายชื่อ 1 หน้า ถ้ามี) เพื่อไม่ให้ซ้ำเวลาโหลดซ้ำ
   const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
   const cleanContainer = document.createElement('div');
   if (pages.length > 0) {
-    // เก็บชุดแรก (หรือหน้าทั้งหมดในโหมด combined)
     const maxPages = printMode === 'individual' ? (includeAttachment ? 2 : 1) : pages.length;
     for (let i = 0; i < Math.min(maxPages, pages.length); i++) {
       const c = pages[i].cloneNode(true);
@@ -594,7 +576,7 @@ async function saveUnifiedForm() {
 }
 
 // ==========================================
-// 1.6 ปุ่มที่ 2: 📥 นำเข้าข้อมูลลงฟอร์ม (เติมข้อมูลลงฟอร์มที่บันทึกไว้ โดยไม่ทำให้ฟอร์มขยับ!)
+// 1.6 ปุ่มที่ 2: 📥 นำเข้าข้อมูลลงฟอร์ม (คงรูปฟอร์มที่บันทึกไว้ 100%)
 // ==========================================
 
 function resolveColumnKeyFromHeaderText(headerText, attCols, colIdx) {
@@ -622,7 +604,6 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
     tableEl.appendChild(tbody);
   }
 
-  // เก็บสไตล์เดิมของแต่ละคอลัมน์ (border, padding, textAlign) จากแถวแรกใน tbody (หรือ thead)
   const sampleRow = tbody.rows[0] || tableEl.rows[1] || tableEl.rows[0];
   const colStyles = headerCells.map((hCell, cIdx) => {
     const refTd = sampleRow && sampleRow.cells[cIdx] ? sampleRow.cells[cIdx] : hCell;
@@ -649,7 +630,6 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
   }).join('');
 }
 
-// อัพเดทเฉพาะข้อความในจุดข้อมูลบน Page 1 โดยห้ามแตะต้อง style / margin / padding / text-indent เด็ดขาด!
 function updatePage1DataInPlace(pageEl, tpl, vals, person) {
   if (!pageEl || !tpl) return;
   const cfg = workingLayoutConfig;
@@ -661,15 +641,10 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
     if (el) el.innerHTML = newHtml;
   };
 
-  // อัพเดทฟิลด์มาตรฐาน (เฉพาะถ้ายังมี slot เดิมอยู่ และคง style เดิม 100%)
   const docNum = resolveTokens(eff.docNumber || '', eff, person, tpl);
   const docNumEl = pageEl.querySelector('[data-slot="docNum_0"], [data-doc-region="docNumber"]');
   if (docNumEl) {
-    if (docNumEl.hasAttribute('data-slot')) {
-      docNumEl.innerHTML = `ที่&nbsp;&nbsp;${escapeHtml(docNum)}`;
-    } else {
-      docNumEl.innerHTML = `ที่&nbsp;&nbsp;${escapeHtml(docNum)}`;
-    }
+    docNumEl.innerHTML = `ที่&nbsp;&nbsp;${escapeHtml(docNum)}`;
   }
 
   const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
@@ -696,17 +671,14 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
     if (recReg) recReg.innerHTML = tpl.category === 'memo' ? `<b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}` : escapeHtml(recipient);
   }
 
-  // อัพเดทย่อหน้าเนื้อหาจากฝั่งซ้าย / ตัวแปรบุคคล โดยคง style ของแต่ละบรรทัดไว้ทุกประการ!
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
   const bodyReg = pageEl.querySelector('[data-doc-region="body"]');
   if (bodyReg) {
-    // กรณียังไม่ unlock เป็น free blocks
     const existingPs = Array.from(bodyReg.children);
     paragraphs.forEach((pText, i) => {
       if (existingPs[i]) existingPs[i].innerHTML = escapeHtml(pText);
     });
   } else {
-    // กรณี unlock แล้ว -> อัพเดทลง [data-slot="body_..."] เฉพาะบรรทัดที่มีอยู่ โดยคง style 100%
     let bIdx = 0;
     paragraphs.forEach((pText) => {
       const lines = pText.split('\n');
@@ -720,16 +692,10 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
     });
   }
 
-  // ผู้ลงนาม
   const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
   const signerPos = resolveTokens(eff.signerPosition || '', eff, person, tpl);
-  if (tpl.category === 'external') {
-    setSlotHtmlKeepStyle('signer_1', `(${escapeHtml(signerName || '.............................................')})`);
-    setSlotHtmlKeepStyle('signer_2', escapeHtml(signerPos));
-  } else {
-    setSlotHtmlKeepStyle('signer_1', `(${escapeHtml(signerName || '.............................................')})`);
-    setSlotHtmlKeepStyle('signer_2', escapeHtml(signerPos));
-  }
+  setSlotHtmlKeepStyle('signer_1', `(${escapeHtml(signerName || '.............................................')})`);
+  setSlotHtmlKeepStyle('signer_2', escapeHtml(signerPos));
 }
 
 function injectDataIntoForm() {
@@ -739,7 +705,6 @@ function injectDataIntoForm() {
   const root = document.getElementById('a4PreviewRoot');
   const savedHtml = tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html || '';
 
-  // เตรียมต้นแบบ Page 1 และ Page 2 จาก DOM ปัจจุบัน หรือจากฟอร์มที่บันทึกไว้
   let templatePage1 = root.querySelector('.a4-page[data-page-type="external"], .a4-page[data-page-type="memo"]');
   let templatePage2 = root.querySelector('.a4-page[data-page-type="attachment"]');
 
@@ -751,7 +716,6 @@ function injectDataIntoForm() {
   }
 
   if (printMode === 'individual' && peopleList.length > 0) {
-    // โหมดแยกชุดละ 1 คน: โคลนจากฟอร์มต้นฉบับที่บันทึกไว้แล้วเติมข้อมูลทีละคน
     if (!templatePage1) {
       renderPreview(true, true);
       setDataApplyStatus(`✅ นำเข้า ${peopleList.length} รายชื่อลงฟอร์มแล้ว`);
@@ -767,7 +731,7 @@ function injectDataIntoForm() {
     }
 
     const newFrag = document.createDocumentFragment();
-    peopleList.forEach((person, pIdx) => {
+    peopleList.forEach((person) => {
       const p1 = baseP1.cloneNode(true);
       p1.setAttribute('data-page-idx', String(newFrag.children.length));
       updatePage1DataInPlace(p1, tpl, fieldValues, person);
@@ -785,7 +749,6 @@ function injectDataIntoForm() {
     root.innerHTML = '';
     root.appendChild(newFrag);
   } else {
-    // โหมดรวมทุกคนในชุดเดียว: คงหน้า 1 และตารางหน้า 2 เดิมไว้ 100% เปลี่ยนเฉพาะข้อมูล!
     if (!templatePage1) {
       renderPreview(true, true);
     } else {
@@ -1030,7 +993,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ, แยกอิสระทุกบรรทัด และปรับตารางอิสระ
+// 3. ระบบจัดช่องไฟ, แยกอิสระทุกบรรทัด, บีบอัดตัวอักษร และปรับตาราง
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -1692,6 +1655,189 @@ function addBlankA4Page() {
 }
 
 // ==========================================
+// 3.2 บีบอัดตัวอักษร / ขนาดเฉพาะจุด / จัดเต็มแนว (เหมือน Word)
+// ==========================================
+
+function getTargetForCharFormatting() {
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    const range = sel.getRangeAt(0);
+    const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+    const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+
+    if (startEl?.closest('#a4PreviewRoot .a4-page') && endEl?.closest('#a4PreviewRoot .a4-page')) {
+      const startBlock = startEl.closest('p, [data-free-block], td, th');
+      const endBlock = endEl.closest('p, [data-free-block], td, th');
+
+      if (startBlock && endBlock && startBlock !== endBlock) {
+        const page = startBlock.closest('.a4-page');
+        const allBlocks = Array.from(page.querySelectorAll('p, [data-free-block]'));
+        const i1 = allBlocks.indexOf(startBlock);
+        const i2 = allBlocks.indexOf(endBlock);
+        if (i1 >= 0 && i2 >= 0) {
+          return { mode: 'blocks', elements: allBlocks.slice(Math.min(i1, i2), Math.max(i1, i2) + 1) };
+        }
+      }
+
+      const existingSpan = startEl.closest('span[data-word-span="1"]');
+      if (existingSpan && existingSpan === endEl.closest('span[data-word-span="1"]') &&
+          existingSpan.textContent.trim() === sel.toString().trim()) {
+        return { mode: 'span', element: existingSpan };
+      }
+
+      try {
+        const span = document.createElement('span');
+        span.setAttribute('data-word-span', '1');
+        const frag = range.extractContents();
+        span.appendChild(frag);
+        range.insertNode(span);
+
+        const newRange = document.createRange();
+        newRange.selectNodeContents(span);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+        return { mode: 'span', element: span };
+      } catch {
+        // fallback ปรับทั้งย่อหน้า
+      }
+    }
+  }
+
+  const block = getCurrentEditableBlock();
+  if (block) return { mode: 'blocks', elements: [block] };
+  return null;
+}
+
+function getElementLetterSpacingPt(el) {
+  if (!el) return 0;
+  if (el.dataset.lsPt !== undefined) return parseFloat(el.dataset.lsPt) || 0;
+  const inline = el.style.letterSpacing;
+  if (inline && inline.endsWith('pt')) return parseFloat(inline) || 0;
+  const comp = getComputedStyle(el).letterSpacing;
+  if (!comp || comp === 'normal') return 0;
+  return Math.round((parseFloat(comp) * 0.75) * 100) / 100;
+}
+
+function getElementFontSizePt(el) {
+  if (!el) return workingLayoutConfig.fontSizePt || 16;
+  if (el.dataset.fsPt !== undefined) return parseFloat(el.dataset.fsPt) || 16;
+  const inline = el.style.fontSize;
+  if (inline && inline.endsWith('pt')) return parseFloat(inline) || 16;
+  const compPx = parseFloat(getComputedStyle(el).fontSize);
+  if (!Number.isFinite(compPx)) return workingLayoutConfig.fontSizePt || 16;
+  return Math.round(compPx * 0.75 * 2) / 2;
+}
+
+function updateWordCharStatusUI(el) {
+  const badge = document.getElementById('wordCharStatus');
+  if (!badge) return;
+  if (!el) {
+    badge.textContent = 'ช่องไฟ: ปกติ';
+    return;
+  }
+  const lsPt = getElementLetterSpacingPt(el);
+  const fsPt = getElementFontSizePt(el);
+  const lsText = lsPt === 0 ? 'ปกติ' : `${lsPt > 0 ? '+' : ''}${lsPt}pt`;
+  badge.textContent = `ช่องไฟ: ${lsText} · อักษร: ${fsPt}pt`;
+}
+
+function adjustCharSpacing(deltaPt) {
+  if (!isWordEditMode) return;
+  const target = getTargetForCharFormatting();
+  if (!target) {
+    alert('กรุณาคลิกที่ย่อหน้า หรือลากคลุมข้อความที่ต้องการบีบอัดก่อน');
+    return;
+  }
+  const els = target.mode === 'span' ? [target.element] : target.elements;
+  const basePt = getElementLetterSpacingPt(els[0]);
+  const nextPt = Math.max(-3, Math.min(6, Math.round((basePt + deltaPt) * 100) / 100));
+
+  els.forEach((el) => {
+    el.dataset.lsPt = String(nextPt);
+    el.style.letterSpacing = nextPt === 0 ? '' : `${nextPt}pt`;
+  });
+
+  updateWordCharStatusUI(els[0]);
+  markManualLayoutDirty();
+}
+
+function adjustTargetFontSize(deltaPt) {
+  if (!isWordEditMode) return;
+  const target = getTargetForCharFormatting();
+  if (!target) {
+    alert('กรุณาคลิกที่ย่อหน้า หรือลากคลุมข้อความที่ต้องการปรับขนาดก่อน');
+    return;
+  }
+  const els = target.mode === 'span' ? [target.element] : target.elements;
+  const basePt = getElementFontSizePt(els[0]);
+  const nextPt = Math.max(8, Math.min(36, Math.round((basePt + deltaPt) * 2) / 2));
+
+  els.forEach((el) => {
+    el.dataset.fsPt = String(nextPt);
+    el.style.fontSize = `${nextPt}pt`;
+  });
+
+  updateWordCharStatusUI(els[0]);
+  markManualLayoutDirty();
+}
+
+function resetTargetCharFormat() {
+  if (!isWordEditMode) return;
+  const target = getTargetForCharFormatting();
+  if (!target) return;
+  const els = target.mode === 'span' ? [target.element] : target.elements;
+
+  els.forEach((el) => {
+    delete el.dataset.lsPt;
+    delete el.dataset.fsPt;
+    el.style.letterSpacing = '';
+    el.style.fontSize = '';
+  });
+
+  updateWordCharStatusUI(els[0]);
+  markManualLayoutDirty();
+}
+
+function setBlockTextAlign(alignMode) {
+  if (!isWordEditMode) return;
+  const sel = window.getSelection();
+  let blocks = [];
+
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    const range = sel.getRangeAt(0);
+    const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+    const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+    const b1 = startEl?.closest('p, [data-free-block], td, th');
+    const b2 = endEl?.closest('p, [data-free-block], td, th');
+    if (b1 && b2 && b1 !== b2) {
+      const page = b1.closest('.a4-page');
+      const all = Array.from(page.querySelectorAll('p, [data-free-block]'));
+      const i1 = all.indexOf(b1);
+      const i2 = all.indexOf(b2);
+      if (i1 >= 0 && i2 >= 0) {
+        blocks = all.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
+      }
+    }
+  }
+
+  if (blocks.length === 0) {
+    const blk = getCurrentEditableBlock();
+    if (blk) blocks = [blk];
+  }
+  if (blocks.length === 0) {
+    alert('กรุณาคลิกที่บรรทัดหรือย่อหน้าที่ต้องการจัดแนว');
+    return;
+  }
+
+  blocks.forEach((b) => {
+    b.style.textAlign = alignMode;
+    b.style.textJustify = alignMode === 'justify' ? 'inter-cluster' : '';
+    b.style.textAlignLast = alignMode === 'justify' ? 'left' : '';
+  });
+  markManualLayoutDirty();
+}
+
+// ==========================================
 // 3.5 เครื่องมือปรับตารางอิสระบนหน้ากระดาษ A4
 // ==========================================
 
@@ -2275,7 +2421,6 @@ function renderPreview(forceFresh = false, ignoreSaved = false) {
   isManualLayoutActive = false;
   renderFreshPreviewFromTemplate();
 
-  // คืนค่า style รายบรรทัดที่เคยบันทึกไว้ (กรณีมี customLineStyles)
   if (!forceFresh && tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0) {
     const root = document.getElementById('a4PreviewRoot');
     Object.keys(tpl.customLineStyles).forEach((slot) => {
@@ -2313,22 +2458,20 @@ function renderDynamicFields() {
   if (!tpl || !container) return;
 
   container.innerHTML = (tpl.fields || []).map((f) => {
-    const val = fieldValues[f.key] ?? f.defaultValue ?? '';
     if (f.type === 'textarea') {
       return `
         <div>
           <label class="block text-[11px] font-medium text-slate-700 mb-1">${escapeHtml(f.label)}</label>
-          <textarea data-field-key="${escapeHtml(f.key)}" rows="2" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600">${escapeHtml(val).replace(/<br\/>/g, '\n').replace(/&nbsp;/g, ' ')}</textarea>
+          <textarea data-field-key="${escapeHtml(f.key)}" rows="2" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></textarea>
         </div>`;
     }
     return `
       <div>
         <label class="block text-[11px] font-medium text-slate-700 mb-1">${escapeHtml(f.label)}</label>
-        <input data-field-key="${escapeHtml(f.key)}" type="text" value="${escapeHtml(val).replace(/&nbsp;/g, ' ')}" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" />
+        <input data-field-key="${escapeHtml(f.key)}" type="text" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" />
       </div>`;
   }).join('');
 
-  // คืนค่า textarea/input เป็นข้อความดิบที่ถูกต้อง (ไม่ติด escapeHtml ของ space/newline)
   container.querySelectorAll('[data-field-key]').forEach((el) => {
     const key = el.getAttribute('data-field-key');
     el.value = fieldValues[key] ?? '';
@@ -2397,6 +2540,7 @@ function selectTemplate(tplId) {
     setFormSaveStatus('ready');
   }
   setDataApplyStatus('');
+  updateWordCharStatusUI(null);
 
   if (isAdminMode) {
     renderAdminColumnsList();
@@ -2497,13 +2641,10 @@ function renderFullExcelTable() {
   tbody.innerHTML = draftPeopleList.map((person, rIdx) => `
     <tr class="hover:bg-slate-50">
       <td class="border border-slate-200 text-center text-xs text-slate-500 font-mono bg-slate-50">${rIdx + 1}</td>
-      ${cols.map((col, cIdx) => {
-        const val = getRowCellValue(person, col.key);
-        return `
-          <td class="border border-slate-200 p-0">
-            <input type="text" data-row="${rIdx}" data-col="${cIdx}" data-key="${escapeHtml(col.key)}" value="${escapeHtml(val).replace(/&nbsp;/g, ' ')}" />
-          </td>`;
-      }).join('')}
+      ${cols.map((col, cIdx) => `
+        <td class="border border-slate-200 p-0">
+          <input type="text" data-row="${rIdx}" data-col="${cIdx}" data-key="${escapeHtml(col.key)}" />
+        </td>`).join('')}
       <td class="border border-slate-200 text-center p-1">
         <button type="button" data-del-row="${rIdx}" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded font-bold cursor-pointer" title="ลบแถวนี้">&times;</button>
       </td>
@@ -3072,22 +3213,15 @@ function applyZoom(scale) {
 }
 
 function bindAllEvents() {
-  // เลือกรูปแบบเอกสาร
   document.getElementById('templateSelect')?.addEventListener('change', (e) => {
     selectTemplate(e.target.value);
   });
 
-  // ปุ่มบันทึกฟอร์มเดียว (💾 บันทึกฟอร์ม)
   document.getElementById('saveUnifiedFormBtn')?.addEventListener('click', saveUnifiedForm);
-
-  // ปุ่มนำเข้าข้อมูลลงฟอร์ม (📥 นำเข้าข้อมูลลงฟอร์ม)
   document.getElementById('applyDataToFormBtn')?.addEventListener('click', injectDataIntoForm);
-
-  // โหลด Word & พิมพ์ PDF
   document.getElementById('downloadDocBtn')?.addEventListener('click', exportToWordDoc);
   document.getElementById('printPdfBtn')?.addEventListener('click', printPdf);
 
-  // โหมดพิมพ์รวม / แยกชุดละ 1 คน
   document.querySelectorAll('input[name="printMode"]').forEach((rad) => {
     rad.addEventListener('change', (e) => {
       printMode = e.target.value;
@@ -3095,7 +3229,6 @@ function bindAllEvents() {
     });
   });
 
-  // Checkbox แนบบัญชีรายชื่อ / ประทับตราสำเนา
   document.getElementById('includeAttachmentChk')?.addEventListener('change', (e) => {
     includeAttachment = e.target.checked;
     setFormSaveStatus('dirty');
@@ -3125,7 +3258,6 @@ function bindAllEvents() {
     }
   });
 
-  // เนื้อหาเอกสาร
   document.getElementById('autoBodySyncChk')?.addEventListener('change', (e) => {
     autoBodySync = e.target.checked;
     const tpl = getActiveTemplate();
@@ -3160,7 +3292,6 @@ function bindAllEvents() {
     }
   });
 
-  // Zoom
   const zoomRange = document.getElementById('zoomRange');
   if (zoomRange) {
     applyZoom(parseFloat(zoomRange.value) || 0.78);
@@ -3235,20 +3366,23 @@ function bindAllEvents() {
     isManualLayoutActive = false;
     isWordEditMode = false;
     renderPreview(true, true);
+    updateWordCharStatusUI(null);
     setFormSaveStatus('dirty', '↺ ล้างการจัดหน้าแล้ว — กด "💾 บันทึกฟอร์ม" หากต้องการบันทึกค่าเดิม');
   });
 
   const previewRoot = document.getElementById('a4PreviewRoot');
   previewRoot?.addEventListener('click', () => {
     if (isWordEditMode) {
-      getCurrentEditableBlock();
+      const blk = getCurrentEditableBlock();
       getCurrentTableCell();
+      updateWordCharStatusUI(blk);
     }
   });
   previewRoot?.addEventListener('keyup', () => {
     if (isWordEditMode) {
-      getCurrentEditableBlock();
+      const blk = getCurrentEditableBlock();
       getCurrentTableCell();
+      updateWordCharStatusUI(blk);
     }
   });
   previewRoot?.addEventListener('input', () => {
@@ -3258,9 +3392,18 @@ function bindAllEvents() {
   document.getElementById('wordBoldBtn')?.addEventListener('click', () => execWordCommand('bold'));
   document.getElementById('wordItalicBtn')?.addEventListener('click', () => execWordCommand('italic'));
   document.getElementById('wordUnderlineBtn')?.addEventListener('click', () => execWordCommand('underline'));
-  document.getElementById('wordAlignLeftBtn')?.addEventListener('click', () => execWordCommand('justifyLeft'));
-  document.getElementById('wordAlignCenterBtn')?.addEventListener('click', () => execWordCommand('justifyCenter'));
-  document.getElementById('wordAlignRightBtn')?.addEventListener('click', () => execWordCommand('justifyRight'));
+
+  document.getElementById('wordAlignLeftBtn')?.addEventListener('click', () => setBlockTextAlign('left'));
+  document.getElementById('wordAlignCenterBtn')?.addEventListener('click', () => setBlockTextAlign('center'));
+  document.getElementById('wordAlignRightBtn')?.addEventListener('click', () => setBlockTextAlign('right'));
+  document.getElementById('wordAlignJustifyBtn')?.addEventListener('click', () => setBlockTextAlign('justify'));
+
+  document.getElementById('wordCondenseBtn')?.addEventListener('click', () => adjustCharSpacing(-0.15));
+  document.getElementById('wordExpandBtn')?.addEventListener('click', () => adjustCharSpacing(0.15));
+  document.getElementById('wordFontSmallerBtn')?.addEventListener('click', () => adjustTargetFontSize(-0.5));
+  document.getElementById('wordFontLargerBtn')?.addEventListener('click', () => adjustTargetFontSize(0.5));
+  document.getElementById('wordResetCharFormatBtn')?.addEventListener('click', resetTargetCharFormat);
+
   document.getElementById('wordShiftLeftBtn')?.addEventListener('click', () => shiftBlockHorizontal(-5));
   document.getElementById('wordShiftRightBtn')?.addEventListener('click', () => shiftBlockHorizontal(5));
   document.getElementById('wordIndentMinusBtn')?.addEventListener('click', () => adjustBlockIndent(-5));
@@ -3369,7 +3512,6 @@ function bindAllEvents() {
     a.click();
     URL.revokeObjectURL(url);
   });
-
   document.getElementById('resetDefaultBtn')?.addEventListener('click', () => {
     if (!confirm('ยืนยันรีเซ็ตแบบฟอร์มทั้งหมดกลับเป็นค่าเริ่มต้น?')) return;
     templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateDefaults);
@@ -3379,7 +3521,6 @@ function bindAllEvents() {
     selectTemplate(templates[0].id);
     renderManageTemplatesList();
   });
-
   document.getElementById('saveNewTplBtn')?.addEventListener('click', () => {
     const name = document.getElementById('newTplName').value.trim();
     const category = document.getElementById('newTplCategory').value;
