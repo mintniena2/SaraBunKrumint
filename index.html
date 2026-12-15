@@ -60,6 +60,9 @@
       margin: 0 auto 20px auto;
       box-shadow: 0 4px 18px rgba(15, 23, 42, 0.1);
       position: relative;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+      font-kerning: normal;
     }
 
     .a4-page.is-word-editing {
@@ -167,6 +170,7 @@
 
     @media print {
       html, body {
+        width: 210mm !important;
         margin: 0 !important;
         padding: 0 !important;
         background: #ffffff !important;
@@ -186,7 +190,7 @@
 
       #previewContainer {
         display: block !important;
-        width: 100% !important;
+        width: 210mm !important;
         padding: 0 !important;
         margin: 0 !important;
         overflow: visible !important;
@@ -195,21 +199,23 @@
 
       #previewZoomWrap {
         transform: none !important;
-        width: 100% !important;
+        width: 210mm !important;
         margin: 0 !important;
       }
 
       .a4-page {
-        width: 100% !important;
-        min-height: auto !important;
+        width: 210mm !important;
+        min-height: 295mm !important;
         height: auto !important;
-        padding: 0 !important;
-        margin: 0 !important;
+        margin: 0 auto !important;
         box-shadow: none !important;
         border: none !important;
         outline: none !important;
+        box-sizing: border-box !important;
         break-after: page;
         page-break-after: always;
+        -webkit-font-smoothing: antialiased !important;
+        text-rendering: geometricPrecision !important;
       }
 
       .a4-page.is-word-editing p:hover,
@@ -222,17 +228,8 @@
         outline: none !important;
       }
 
-      .a4-page-external {
-        min-height: 238mm !important;
-      }
-
-      .a4-page-external.is-unlocked-free {
-        min-height: auto !important;
-      }
-
       .a4-page-attachment {
         page: attachment;
-        min-height: auto !important;
       }
 
       .a4-page:last-child {
@@ -242,9 +239,14 @@
     }
   </style>
   <style id="dynamicPrintPageStyle">
+    @media screen, print {
+      .a4-page-external { padding: 2.5cm 2.0cm 2.0cm 3.0cm !important; }
+      .a4-page-memo { padding: 1.8cm 2.0cm 2.0cm 3.0cm !important; }
+      .a4-page-attachment { padding: 2.2cm 2.0cm 2.0cm 2.5cm !important; }
+    }
     @media print {
-      @page { size: A4 portrait; margin: 25mm 20mm 20mm 30mm; }
-      @page attachment { size: A4 portrait; margin: 22mm 20mm 20mm 25mm; }
+      @page { size: 210mm 297mm; margin: 0mm; }
+      @page attachment { size: 210mm 297mm; margin: 0mm; }
     }
   </style>
 </head>
@@ -263,7 +265,7 @@
             🔄 ดึงข้อมูลจากชีต
           </button>
         </div>
-        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · จัดฟอร์มแล้วกด "บันทึกฟอร์ม" จากนั้นค่อย "นำเข้าข้อมูลลงฟอร์ม"</p>
+        <p id="siteSubtitleText" class="text-[11px] text-slate-300">TH Sarabun New 16pt · จัดอิสระทั้งหน้า เสร็จแล้วกด "💾 บันทึกฟอร์ม" เพื่อล็อค</p>
       </div>
     </div>
 
@@ -278,7 +280,7 @@
         จัดการฟอร์ม (.json)
       </button>
       <button id="saveUnifiedFormBtn" type="button" class="px-3.5 py-1.5 text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-slate-950 rounded-lg shadow-xs cursor-pointer transition">
-        💾 บันทึกฟอร์ม
+        💾 บันทึกฟอร์ม (ล็อค)
       </button>
       <button id="downloadDocBtn" type="button" class="px-3 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer">
         โหลด Word (.doc)
@@ -393,22 +395,22 @@
       </section>
     </aside>
 
-    <!-- พื้นที่จำลองเอกสาร + แถบเครื่องมือจัดบรรทัด กระจายข้อความ บีบอัดตัวอักษร และปรับตารางเหมือน Word -->
+    <!-- พื้นที่จำลองเอกสาร + แถบเครื่องมือจัดอิสระทั้งหน้า -->
     <main id="previewContainer" class="flex-1 bg-slate-200/80 overflow-y-auto overflow-x-auto flex flex-col">
       <div class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-300 px-4 py-2.5 space-y-2 shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <button id="toggleWordEditBtn" type="button" class="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition">
-              ✏️ จัดบรรทัดและตารางอิสระ (เหมือน Word)
+              🔓 ปลดล็อคจัดอิสระทั้งหน้า (เหมือน Word)
             </button>
             <button id="toggleLayoutPanelBtn" type="button" class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg cursor-pointer transition">
-              🎛️ ปรับช่องว่าง / เว้นวรรค / ย่อหน้า
+              🎛️ ปรับขอบกระดาษ / ย่อหน้า
             </button>
             <button id="resetWordEditBtn" type="button" class="hidden px-2.5 py-1.5 text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg cursor-pointer">
               ↺ ล้างการจัดหน้ากลับค่าเดิม
             </button>
-            <span id="editedLayoutBadge" class="hidden text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full">
-              ● ปลดล็อคจัดอิสระแล้ว
+            <span id="editedLayoutBadge" class="hidden text-[11px] font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full">
+              🔒 ล็อคฟอร์มที่บันทึกแล้ว
             </span>
           </div>
 
@@ -420,7 +422,11 @@
           </div>
         </div>
 
-        <!-- Word Ribbon: จัดบรรทัด + กระจายเต็มบรรทัด + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า + ปรับตาราง -->
+        <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
+          <span>💡 <b>เคล็ดลับตอนสั่งพิมพ์:</b> ในหน้าต่าง Print กด <b>More settings &rarr; Margins</b> เลือกเป็น <b>Default</b> เพื่อล็อคขอบและช่องไฟให้ตรงกับหน้าจอ 100%</span>
+        </div>
+
+        <!-- Word Ribbon: จัดบรรทัด + เต็มแนวแท้จริง + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า + ปรับตาราง -->
         <div id="wordRibbon" class="hidden flex-col gap-1.5 pt-2 border-t border-slate-200 text-xs">
           <div class="flex flex-wrap items-center gap-1.5">
             <button id="wordBoldBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold cursor-pointer" title="ตัวหนา">B</button>
@@ -432,8 +438,8 @@
             <button id="wordAlignLeftBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ซ้าย</button>
             <button id="wordAlignCenterBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">กลาง</button>
             <button id="wordAlignRightBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ขวา</button>
-            <button id="wordAlignJustifyBtn" type="button" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 rounded font-medium cursor-pointer" title="จัดชิดขอบซ้าย-ขวา (บรรทัดสุดท้ายชิดซ้าย)">เต็มแนว</button>
-            <button id="wordDistributeFullBtn" type="button" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium cursor-pointer" title="กระจายข้อความให้เต็มบรรทัดซ้ายจรดขวา (รวมถึงบรรทัดเดียว)">กระจายเต็มบรรทัด</button>
+            <button id="wordAlignJustifyBtn" type="button" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 rounded font-semibold cursor-pointer" title="จัดเต็มแนวภาษาไทย ขอบขวาตรงเป๊ะทุกบรรทัด (บรรทัดสุดท้ายชิดซ้าย)">เต็มแนว</button>
+            <button id="wordDistributeFullBtn" type="button" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-semibold cursor-pointer" title="กระจายข้อความให้เต็มบรรทัดซ้ายจรดขวาทุกบรรทัด (รวมบรรทัดเดียว)">กระจายเต็มบรรทัด</button>
 
             <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
@@ -465,8 +471,9 @@
             <button id="wordExpandBtn" type="button" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 rounded font-medium cursor-pointer" title="คลายช่องไฟตัวอักษรให้ห่างขึ้น +0.15pt">↔️ คลายอัด (+ช่องไฟ)</button>
             <button id="wordFontSmallerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer" title="ลดขนาดอักษรเฉพาะจุด/ย่อหน้านี้ -0.5pt">A-</button>
             <button id="wordFontLargerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer" title="เพิ่มขนาดอักษรเฉพาะจุด/ย่อหน้านี้ +0.5pt">A+</button>
-            <button id="wordResetCharFormatBtn" type="button" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 rounded cursor-pointer" title="ล้างการบีบอัด/ขนาดเฉพาะจุดกลับค่าปกติ">↺ ปกติ</button>
+            <button id="wordResetCharFormatBtn" type="button" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 rounded cursor-pointer" title="ล้างการบีบอัด/ขนาด/เต็มแนวของบรรทัดนี้กลับค่าปกติ">↺ ปกติ</button>
             <button id="wordEqualizeFontBtn" type="button" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium cursor-pointer" title="ปรับขนาดและฟอนต์ตัวหนังสือให้เท่ากันทั้งหมดทั้งหน้า (เช่น บันทึกข้อความ 16pt เท่ากันทุกบรรทัด)">📏 อักษรเท่ากันทั้งหน้า</button>
+            <button id="wordJustifyAllBodyBtn" type="button" class="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded font-medium cursor-pointer" title="จัดเต็มแนวทุกย่อหน้าเนื้อหาในคลิกเดียว">✨ เต็มแนวทุกย่อหน้า</button>
             <span id="wordCharStatus" class="text-[11px] font-mono text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded ml-1">ช่องไฟ: ปกติ</span>
           </div>
 
@@ -493,7 +500,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="font-bold text-slate-900">🎛️ ตั้งค่าระยะช่องว่าง เว้นวรรค ย่อหน้า และขอบกระดาษ</span>
-              <span class="text-[11px] text-slate-500 ml-2">(ปรับเสร็จแล้วกดปุ่ม <b>"💾 บันทึกฟอร์ม"</b> สีเขียวด้านบนขวาเพื่อบันทึกถาวร)</span>
+              <span class="text-[11px] text-slate-500 ml-2">(ปรับเสร็จแล้วกดปุ่ม <b>"💾 บันทึกฟอร์ม"</b> สีเขียวด้านบนขวาเพื่อล็อคถาวร)</span>
             </div>
             <button id="resetLayoutConfigBtn" type="button" class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg cursor-pointer">
               ↺ ค่ามาตรฐานสารบรรณ
