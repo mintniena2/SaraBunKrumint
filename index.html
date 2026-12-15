@@ -393,7 +393,7 @@
       </section>
     </aside>
 
-    <!-- พื้นที่จำลองเอกสาร + แถบเครื่องมือจัดบรรทัด บีบอัดตัวอักษร และปรับตารางเหมือน Word -->
+    <!-- พื้นที่จำลองเอกสาร + แถบเครื่องมือจัดบรรทัด กระจายข้อความ บีบอัดตัวอักษร และปรับตารางเหมือน Word -->
     <main id="previewContainer" class="flex-1 bg-slate-200/80 overflow-y-auto overflow-x-auto flex flex-col">
       <div class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-300 px-4 py-2.5 space-y-2 shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -420,7 +420,7 @@
           </div>
         </div>
 
-        <!-- Word Ribbon: จัดบรรทัด + บีบอัดอักษร + ปรับตารางได้อย่างอิสระ -->
+        <!-- Word Ribbon: จัดบรรทัด + กระจายเต็มบรรทัด + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า + ปรับตาราง -->
         <div id="wordRibbon" class="hidden flex-col gap-1.5 pt-2 border-t border-slate-200 text-xs">
           <div class="flex flex-wrap items-center gap-1.5">
             <button id="wordBoldBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold cursor-pointer" title="ตัวหนา">B</button>
@@ -432,7 +432,8 @@
             <button id="wordAlignLeftBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ซ้าย</button>
             <button id="wordAlignCenterBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">กลาง</button>
             <button id="wordAlignRightBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ขวา</button>
-            <button id="wordAlignJustifyBtn" type="button" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 rounded font-medium cursor-pointer" title="จัดชิดขอบซ้าย-ขวา เหมือนกระจายแบบไทยใน Word">เต็มแนว</button>
+            <button id="wordAlignJustifyBtn" type="button" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 rounded font-medium cursor-pointer" title="จัดชิดขอบซ้าย-ขวา (บรรทัดสุดท้ายชิดซ้าย)">เต็มแนว</button>
+            <button id="wordDistributeFullBtn" type="button" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium cursor-pointer" title="กระจายข้อความให้เต็มบรรทัดซ้ายจรดขวา (รวมถึงบรรทัดเดียว)">กระจายเต็มบรรทัด</button>
 
             <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
@@ -457,7 +458,7 @@
             <button id="wordAddBlankPageBtn" type="button" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded font-medium cursor-pointer">+ หน้า A4</button>
           </div>
 
-          <!-- แถบบีบอัด / ขยายตัวอักษร เหมือน Word -->
+          <!-- แถบบีบอัด / ขยายตัวอักษร + ปรับอักษรเท่ากันทั้งหน้า -->
           <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
             <span class="text-[11px] font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">บีบอัดอักษร:</span>
             <button id="wordCondenseBtn" type="button" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium cursor-pointer" title="บีบช่องไฟตัวอักษรลง -0.15pt เพื่อดึงคำที่ล้นบรรทัดขึ้นไป">🗜️ บีบอัด (-ช่องไฟ)</button>
@@ -465,6 +466,7 @@
             <button id="wordFontSmallerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer" title="ลดขนาดอักษรเฉพาะจุด/ย่อหน้านี้ -0.5pt">A-</button>
             <button id="wordFontLargerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer" title="เพิ่มขนาดอักษรเฉพาะจุด/ย่อหน้านี้ +0.5pt">A+</button>
             <button id="wordResetCharFormatBtn" type="button" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 rounded cursor-pointer" title="ล้างการบีบอัด/ขนาดเฉพาะจุดกลับค่าปกติ">↺ ปกติ</button>
+            <button id="wordEqualizeFontBtn" type="button" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium cursor-pointer" title="ปรับขนาดและฟอนต์ตัวหนังสือให้เท่ากันทั้งหมดทั้งหน้า (เช่น บันทึกข้อความ 16pt เท่ากันทุกบรรทัด)">📏 อักษรเท่ากันทั้งหน้า</button>
             <span id="wordCharStatus" class="text-[11px] font-mono text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded ml-1">ช่องไฟ: ปกติ</span>
           </div>
 
