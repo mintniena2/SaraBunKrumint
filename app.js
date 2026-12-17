@@ -1,12 +1,9 @@
-นี่คือ **ไฟล์ที่ 2/2: `app.js` (ฉบับเต็ม 100% ครบทุกฟังก์ชันตั้งแต่บรรทัดแรกจนจบไฟล์)** นำไปวางทับไฟล์ `app.js` เดิมได้เลยครับ
-
-```javascript
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - ปุ่มบันทึกฟอร์มเดียว (💾 บันทึกฟอร์ม) บันทึกครบทั้งข้อความ, ช่องไฟ, บรรทัดอิสระ, บีบอัดอักษร และตาราง
-// - ปุ่มนำเข้าข้อมูลลงฟอร์ม (📥 นำเข้าข้อมูลลงฟอร์ม) เติมรายชื่อ Excel ลงตารางเดิมโดยฟอร์มไม่ขยับ
-// - ฟังก์ชันกระจายข้อความเต็มบรรทัด + บีบอัด/คลายอัด + ปรับขนาด A-/A+ + ปรับอักษรเท่ากันทั้งหน้า (บันทึกข้อความ)
-// - ปรับตารางบนหน้ากระดาษอิสระ (+แถว/+คอลัมน์/ความกว้าง/ความโปร่ง/เส้นขอบ) + ซิงค์ Google Sheets
+// - ปลดล็อคจัดอิสระทั้งหน้าอัตโนมัติ (ไม่มีล็อค) เมื่อกด "💾 บันทึกฟอร์ม (ล็อค)" ค่อยล็อคฟอร์ม
+// - ปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" เติมรายชื่อ Excel ลงตาราง/จุดข้อมูลเดิมโดยฟอร์มที่ล็อคไว้ไม่ขยับ
+// - "เต็มแนว" และ "กระจายเต็มบรรทัด" คำนวณความกว้างภาษาไทยรายบรรทัด (ขอบขวาตรงเป๊ะ ไม่มีรูโหว่)
+// - ล็อคขนาดกระดาษตอนสั่งพิมพ์ 210mm + padding เท่าหน้าจอ 1:1
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
@@ -153,7 +150,7 @@ const DEFAULT_TEMPLATES = [
 
 const DEFAULT_SITE_CONFIG = {
   siteTitle: 'ระบบสร้างเอกสารราชการอัจฉริยะ',
-  siteSubtitle: 'TH Sarabun New 16pt · จัดฟอร์มแล้วกด "บันทึกฟอร์ม" จากนั้นค่อย "นำเข้าข้อมูลลงฟอร์ม"',
+  siteSubtitle: 'TH Sarabun New 16pt · จัดอิสระทั้งหน้า เสร็จแล้วกด "💾 บันทึกฟอร์ม" เพื่อล็อค',
   bannerText: '',
   adminPassword: 'admin1234',
   buttons: [
@@ -218,7 +215,7 @@ let autoBodySync = true;
 let customBodyText = '';
 let isAdminMode = false;
 
-let isWordEditMode = false;
+let isWordEditMode = true;
 let isManualLayoutActive = false;
 let isLayoutPanelOpen = false;
 let currentZoomScale = 0.78;
@@ -474,14 +471,14 @@ function setFormSaveStatus(state, text) {
   const badge = document.getElementById('formSaveStatusBadge');
   if (!badge) return;
   if (state === 'dirty') {
-    badge.textContent = text || '🟡 มีการแก้ไข — กด "💾 บันทึกฟอร์ม"';
+    badge.textContent = text || '🔓 กำลังจัดอิสระ — กด "💾 บันทึกฟอร์ม" เพื่อล็อค';
     badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300';
   } else if (state === 'saved') {
-    badge.textContent = text || `✅ บันทึกฟอร์มแล้ว (${formatNowTime()})`;
+    badge.textContent = text || `🔒 ล็อคฟอร์มแล้ว (${formatNowTime()})`;
     badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
   } else {
-    badge.textContent = text || '✅ ฟอร์มพร้อมใช้งาน';
-    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+    badge.textContent = text || '🔓 จัดอิสระทั้งหน้า (ยังไม่ล็อค)';
+    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200';
   }
 }
 
@@ -517,7 +514,7 @@ function captureCustomLineStylesFromDom(tpl) {
 }
 
 // ==========================================
-// 1.5 ปุ่มเดียว: 💾 บันทึกฟอร์ม (รวมทุกค่าไว้ที่เดียว)
+// 1.5 ปุ่มเดียว: 💾 บันทึกฟอร์ม (ล็อคฟอร์มทันทีหลังบันทึก)
 // ==========================================
 
 async function saveUnifiedForm() {
@@ -557,6 +554,9 @@ async function saveUnifiedForm() {
   tpl.savedFormHtml = cleanHtml;
   isManualLayoutActive = true;
 
+  // ล็อคฟอร์มทันทีหลังจากบันทึกเสร็จ
+  isWordEditMode = false;
+
   const map = getSavedPagesMap();
   const timeStr = formatNowTime();
   map[tpl.id] = { html: cleanHtml, savedAt: timeStr };
@@ -568,18 +568,18 @@ async function saveUnifiedForm() {
 
   saveTemplates(false);
   updateWordEditStatusUI();
-  setFormSaveStatus('saved', `✅ บันทึกฟอร์มแล้ว (${timeStr})`);
+  setFormSaveStatus('saved', `🔒 บันทึกและล็อคฟอร์มแล้ว (${timeStr})`);
 
   if (getActiveAppsScriptUrl()) {
     await pushStateToCloud(false);
-    alert(`บันทึกฟอร์ม "${tpl.shortName || tpl.name}" ลงเครื่องและขึ้น Google Sheets เรียบร้อยแล้ว (${timeStr})\n\nขั้นตอนต่อไป: เลือกรายชื่อ Excel แล้วกดปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" ได้เลยโดยฟอร์มไม่ขยับครับ`);
+    alert(`บันทึกและล็อคฟอร์ม "${tpl.shortName || tpl.name}" ลงเครื่อง + Google Sheets เรียบร้อยแล้ว (${timeStr})\n\nจากนี้สามารถเลือกรายชื่อ Excel แล้วกดปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" ได้เลยโดยฟอร์มไม่ขยับครับ`);
   } else {
-    alert(`บันทึกฟอร์ม "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว (${timeStr})\n\nขั้นตอนต่อไป: เลือกรายชื่อ Excel แล้วกดปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" ได้เลยโดยฟอร์มไม่ขยับครับ`);
+    alert(`บันทึกและล็อคฟอร์ม "${tpl.shortName || tpl.name}" เรียบร้อยแล้ว (${timeStr})\n\nจากนี้สามารถเลือกรายชื่อ Excel แล้วกดปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" ได้เลยโดยฟอร์มไม่ขยับครับ`);
   }
 }
 
 // ==========================================
-// 1.6 ปุ่มที่ 2: 📥 นำเข้าข้อมูลลงฟอร์ม (คงรูปฟอร์มที่บันทึกไว้ 100%)
+// 1.6 ปุ่มที่ 2: 📥 นำเข้าข้อมูลลงฟอร์ม (คงรูปฟอร์มที่ล็อคไว้ 100%)
 // ==========================================
 
 function resolveColumnKeyFromHeaderText(headerText, attCols, colIdx) {
@@ -647,9 +647,9 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
   const docNum = resolveTokens(eff.docNumber || '', eff, person, tpl);
   const docNumEl = pageEl.querySelector('[data-slot="docNum_0"], [data-doc-region="docNumber"]');
   if (docNumEl) {
-    docNumEl.innerHTML = tpl.category === 'memo' && !docNumEl.hasAttribute('data-slot')
+    docNumEl.innerHTML = tpl.category === 'memo'
       ? `<b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNum)}`
-      : (tpl.category === 'memo' ? `<b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNum)}` : `ที่&nbsp;&nbsp;${escapeHtml(docNum)}`);
+      : `ที่&nbsp;&nbsp;${escapeHtml(docNum)}`;
   }
 
   const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
@@ -687,7 +687,12 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
   if (bodyReg) {
     const existingPs = Array.from(bodyReg.children);
     paragraphs.forEach((pText, i) => {
-      if (existingPs[i]) existingPs[i].innerHTML = escapeHtml(pText);
+      if (existingPs[i]) {
+        existingPs[i].innerHTML = escapeHtml(pText);
+        if (existingPs[i].dataset.justifyMode) {
+          applyThaiJustifyToBlock(existingPs[i], existingPs[i].dataset.justifyMode === 'full');
+        }
+      }
     });
   } else {
     let bIdx = 0;
@@ -696,7 +701,11 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
       lines.forEach((ln) => {
         const slotEl = pageEl.querySelector(`[data-slot="body_${bIdx}"]`);
         if (slotEl) {
+          const jMode = slotEl.dataset.justifyMode;
           slotEl.innerHTML = escapeHtml(ln);
+          if (jMode) {
+            applyThaiJustifyToBlock(slotEl, jMode === 'full');
+          }
         }
         bIdx++;
       });
@@ -745,8 +754,8 @@ function injectDataIntoForm() {
     peopleList.forEach((person) => {
       const p1 = baseP1.cloneNode(true);
       p1.setAttribute('data-page-idx', String(newFrag.children.length));
-      updatePage1DataInPlace(p1, tpl, fieldValues, person);
       newFrag.appendChild(p1);
+      updatePage1DataInPlace(p1, tpl, fieldValues, person);
 
       if (includeAttachment && baseP2) {
         const p2 = baseP2.cloneNode(true);
@@ -759,6 +768,12 @@ function injectDataIntoForm() {
 
     root.innerHTML = '';
     root.appendChild(newFrag);
+    // รันจัดเต็มแนวหลังเข้า DOM เพื่อวัดความกว้างจริงได้แม่นยำ
+    root.querySelectorAll('.a4-page[data-page-type="external"], .a4-page[data-page-type="memo"]').forEach((p) => {
+      p.querySelectorAll('[data-justify-mode]').forEach((blk) => {
+        applyThaiJustifyToBlock(blk, blk.dataset.justifyMode === 'full');
+      });
+    });
   } else {
     if (!templatePage1) {
       renderPreview(true, true);
@@ -1004,7 +1019,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ, แยกอิสระทุกบรรทัด, กระจายเต็มบรรทัด, บีบอัดอักษร
+// 3. ระบบจัดช่องไฟ ล็อคหน้าพิมพ์ 1:1 และจัดอิสระทั้งหน้า
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -1017,14 +1032,14 @@ function applyLayoutStylesToDocument(cfg) {
   const styleEl = document.getElementById('dynamicPrintPageStyle');
   if (styleEl) {
     styleEl.textContent = `
-      @media screen {
+      @media screen, print {
         .a4-page-external { padding: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm !important; }
         .a4-page-memo { padding: ${cfg.memoMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm !important; }
         .a4-page-attachment { padding: ${cfg.attachmentMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.attachmentMarginLeftCm}cm !important; }
       }
       @media print {
-        @page { size: A4 portrait; margin: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm; }
-        @page attachment { size: A4 portrait; margin: ${cfg.attachmentMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.attachmentMarginLeftCm}cm; }
+        @page { size: 210mm 297mm; margin: 0mm; }
+        @page attachment { size: 210mm 297mm; margin: 0mm; }
       }
     `;
   }
@@ -1405,12 +1420,12 @@ function updateWordEditStatusUI() {
     try {
       document.execCommand('defaultParagraphSeparator', false, 'p');
     } catch { /* ignore */ }
-    toggleBtn.textContent = '✅ จบการจัดบรรทัด (อย่าลืมกด "💾 บันทึกฟอร์ม")';
+    toggleBtn.textContent = '🔓 กำลังจัดอิสระทั้งหน้า (กด "💾 บันทึกฟอร์ม" เพื่อล็อค)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.remove('hidden');
     ribbon.classList.add('flex');
   } else {
-    toggleBtn.textContent = '✏️ จัดบรรทัดและตารางอิสระ (เหมือน Word)';
+    toggleBtn.textContent = '🔓 ปลดล็อคจัดอิสระทั้งหน้า (เหมือน Word)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.add('hidden');
     ribbon.classList.remove('flex');
@@ -1420,7 +1435,8 @@ function updateWordEditStatusUI() {
 
   if (isManualLayoutActive) {
     resetBtn.classList.remove('hidden');
-    editedBadge.classList.remove('hidden');
+    if (isWordEditMode) editedBadge.classList.add('hidden');
+    else editedBadge.classList.remove('hidden');
   } else {
     resetBtn.classList.add('hidden');
     editedBadge.classList.add('hidden');
@@ -1441,7 +1457,7 @@ function updateWordEditStatusUI() {
 
 function markManualLayoutDirty() {
   isManualLayoutActive = true;
-  setFormSaveStatus('dirty', '🟡 แก้ไขหน้าฟอร์มแล้ว — กด "💾 บันทึกฟอร์ม"');
+  setFormSaveStatus('dirty', '🔓 กำลังจัดอิสระ — กด "💾 บันทึกฟอร์ม" เพื่อล็อค');
   updateWordEditStatusUI();
 }
 
@@ -1557,6 +1573,9 @@ function shiftBlockHorizontal(deltaMm) {
   const curMm = Math.round(curPx / 3.779527559);
   const nextMm = Math.max(0, curMm + deltaMm);
   block.style.paddingLeft = `${nextMm}mm`;
+  if (block.dataset.justifyMode) {
+    applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
+  }
   markManualLayoutDirty();
 }
 
@@ -1572,6 +1591,9 @@ function adjustBlockIndent(deltaMm) {
   const nextMm = Math.max(0, curMm + deltaMm);
   block.classList.remove('doc-indent', 'doc-indent-singleline');
   block.style.textIndent = `${nextMm}mm`;
+  if (block.dataset.justifyMode) {
+    applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
+  }
   markManualLayoutDirty();
 }
 
@@ -1588,6 +1610,9 @@ function toggleParagraphIndentAtCaret() {
     block.style.textIndent = '0mm';
   } else {
     block.style.textIndent = `${workingLayoutConfig.indentMm}mm`;
+  }
+  if (block.dataset.justifyMode) {
+    applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
   }
   markManualLayoutDirty();
 }
@@ -1666,8 +1691,191 @@ function addBlankA4Page() {
 }
 
 // ==========================================
-// 3.2 กระจายข้อความเต็มบรรทัด + บีบอัดตัวอักษร + ปรับอักษรเท่ากันทั้งหน้า
+// 3.2 เต็มแนวภาษาไทยแท้จริง (Word Thai Distributed) + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า
 // ==========================================
+
+function unwrapJustifySpans(blk) {
+  if (!blk) return;
+  blk.querySelectorAll('span[data-jline]').forEach((sp) => {
+    while (sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp);
+    sp.remove();
+  });
+  blk.querySelectorAll('br[data-jbr]').forEach((br) => br.remove());
+  blk.normalize();
+}
+
+function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
+  if (!blk) return;
+  unwrapJustifySpans(blk);
+
+  blk.style.letterSpacing = '';
+  blk.style.wordSpacing = '';
+  blk.style.textAlign = 'left';
+  blk.style.textJustify = '';
+  blk.style.textAlignLast = '';
+  blk.style.whiteSpace = 'pre-wrap';
+
+  const scale = Math.max(0.2, currentZoomScale || 1);
+  const cs = getComputedStyle(blk);
+  const padL = parseFloat(cs.paddingLeft) || 0;
+  const padR = parseFloat(cs.paddingRight) || 0;
+  const indentPx = parseFloat(cs.textIndent) || 0;
+  const fullAvailPx = blk.clientWidth - padL - padR;
+  const firstLineAvailPx = fullAvailPx - indentPx;
+  const fontSizePx = parseFloat(cs.fontSize) || 21.3;
+  const lineJumpThreshold = Math.max(6, fontSizePx * 0.45 * scale);
+
+  const walker = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, null);
+  const textNodes = [];
+  let tn;
+  while ((tn = walker.nextNode())) {
+    if (tn.nodeValue && tn.nodeValue.length > 0) textNodes.push(tn);
+  }
+  if (textNodes.length === 0) return;
+
+  const seg = (typeof Intl !== 'undefined' && Intl.Segmenter)
+    ? new Intl.Segmenter('th', { granularity: 'grapheme' })
+    : null;
+
+  const graphemes = [];
+  textNodes.forEach((node) => {
+    const val = node.nodeValue;
+    if (seg) {
+      for (const part of seg.segment(val)) {
+        graphemes.push({
+          node,
+          start: part.index,
+          end: part.index + part.segment.length,
+          text: part.segment
+        });
+      }
+    } else {
+      let idx = 0;
+      for (const ch of val) {
+        graphemes.push({ node, start: idx, end: idx + ch.length, text: ch });
+        idx += ch.length;
+      }
+    }
+  });
+
+  if (graphemes.length === 0) return;
+
+  const lines = [];
+  let currentLine = { graphemes: [], hardBreakAfter: false };
+  let curTop = null;
+
+  const measRange = document.createRange();
+  for (let i = 0; i < graphemes.length; i++) {
+    const g = graphemes[i];
+    if (g.text === '\n' || g.text === '\r') {
+      currentLine.hardBreakAfter = true;
+      lines.push(currentLine);
+      currentLine = { graphemes: [], hardBreakAfter: false };
+      curTop = null;
+      continue;
+    }
+
+    measRange.setStart(g.node, g.start);
+    measRange.setEnd(g.node, g.end);
+    const rect = measRange.getBoundingClientRect();
+
+    if (rect.height > 1 && rect.width > 0.1) {
+      if (curTop === null) {
+        curTop = rect.top;
+      } else if ((rect.top - curTop) > lineJumpThreshold) {
+        lines.push(currentLine);
+        currentLine = { graphemes: [], hardBreakAfter: false };
+        curTop = rect.top;
+      }
+    }
+    currentLine.graphemes.push(g);
+  }
+  if (currentLine.graphemes.length > 0) {
+    lines.push(currentLine);
+  }
+
+  if (lines.length === 0) return;
+
+  // วัดความกว้างและคำนวณ letter-spacing ของแต่ละบรรทัดก่อนแก้ไข DOM
+  const lineSpecs = lines.map((line, idx) => {
+    const gs = line.graphemes.slice();
+    if (idx > 0 && !lines[idx - 1].hardBreakAfter) {
+      while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[0].text)) gs.shift();
+    }
+    while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[gs.length - 1].text)) gs.pop();
+
+    const isEndLine = (idx === lines.length - 1) || line.hardBreakAfter;
+    const shouldJustify = justifyLastLine ? (gs.length > 1) : (!isEndLine && gs.length > 1);
+    const addBrAfter = (!line.hardBreakAfter && idx < lines.length - 1);
+
+    if (gs.length === 0) {
+      return { valid: false, addBrAfter };
+    }
+
+    const firstG = gs[0];
+    const lastG = gs[gs.length - 1];
+    let perCharPt = 0;
+
+    if (shouldJustify) {
+      const lr = document.createRange();
+      lr.setStart(firstG.node, firstG.start);
+      lr.setEnd(lastG.node, lastG.end);
+      const rects = Array.from(lr.getClientRects()).filter((rt) => rt.width > 0.1 && rt.height > 1);
+      if (rects.length > 0) {
+        const lineW = (Math.max(...rects.map((rt) => rt.right)) - Math.min(...rects.map((rt) => rt.left))) / scale;
+        const targetW = (idx === 0) ? firstLineAvailPx : fullAvailPx;
+        const extraPx = targetW - lineW - 1.25;
+        if (extraPx > 0.3 && gs.length > 1) {
+          const perCharPx = extraPx / (gs.length - 1);
+          perCharPt = Math.min(20, Math.round((perCharPx * 0.75) * 1000) / 1000);
+        }
+      }
+    }
+
+    return {
+      valid: true,
+      startNode: firstG.node,
+      startOffset: firstG.start,
+      endNode: lastG.node,
+      endOffset: lastG.end,
+      perCharPt,
+      shouldJustify,
+      addBrAfter
+    };
+  });
+
+  // ห่อแต่ละบรรทัดจากหลังมาหน้า เพื่อไม่ให้ offset ของบรรทัดก่อนหน้าเคลื่อน
+  for (let i = lineSpecs.length - 1; i >= 0; i--) {
+    const spec = lineSpecs[i];
+    if (!spec.valid) continue;
+
+    try {
+      const r = document.createRange();
+      r.setStart(spec.startNode, spec.startOffset);
+      r.setEnd(spec.endNode, spec.endOffset);
+      const frag = r.extractContents();
+
+      const span = document.createElement('span');
+      span.setAttribute('data-jline', '1');
+      if (spec.shouldJustify && spec.perCharPt > 0) {
+        span.style.letterSpacing = `${spec.perCharPt}pt`;
+      }
+      span.appendChild(frag);
+      r.insertNode(span);
+
+      if (spec.addBrAfter) {
+        const br = document.createElement('br');
+        br.setAttribute('data-jbr', '1');
+        span.after(br);
+      }
+    } catch (e) {
+      console.warn('justify line wrap skipped:', e);
+    }
+  }
+
+  blk.dataset.justifyMode = justifyLastLine ? 'full' : 'justify';
+  delete blk.dataset.lsPt;
+}
 
 function getTargetForCharFormatting() {
   const sel = window.getSelection();
@@ -1746,10 +1954,13 @@ function updateWordCharStatusUI(el) {
     badge.textContent = 'ช่องไฟ: ปกติ';
     return;
   }
+  const jMode = el.dataset?.justifyMode;
   const lsPt = getElementLetterSpacingPt(el);
   const fsPt = getElementFontSizePt(el);
-  const lsText = lsPt === 0 ? 'ปกติ' : `${lsPt > 0 ? '+' : ''}${lsPt}pt`;
-  badge.textContent = `ช่องไฟ: ${lsText} · อักษร: ${fsPt}pt`;
+  const lsText = jMode === 'full'
+    ? 'กระจายเต็มบรรทัด'
+    : (jMode === 'justify' ? 'เต็มแนวไทย' : (lsPt === 0 ? 'ปกติ' : `${lsPt > 0 ? '+' : ''}${lsPt}pt`));
+  badge.textContent = `${lsText} · อักษร: ${fsPt}pt`;
 }
 
 function adjustCharSpacing(deltaPt) {
@@ -1760,6 +1971,13 @@ function adjustCharSpacing(deltaPt) {
     return;
   }
   const els = target.mode === 'span' ? [target.element] : target.elements;
+  els.forEach((el) => {
+    if (el.querySelector && el.querySelector('span[data-jline]')) {
+      unwrapJustifySpans(el);
+      delete el.dataset.justifyMode;
+    }
+  });
+
   const basePt = getElementLetterSpacingPt(els[0]);
   const nextPt = Math.max(-3, Math.min(8, Math.round((basePt + deltaPt) * 100) / 100));
 
@@ -1786,6 +2004,9 @@ function adjustTargetFontSize(deltaPt) {
   els.forEach((el) => {
     el.dataset.fsPt = String(nextPt);
     el.style.fontSize = `${nextPt}pt`;
+    if (el.dataset.justifyMode) {
+      applyThaiJustifyToBlock(el, el.dataset.justifyMode === 'full');
+    }
   });
 
   updateWordCharStatusUI(els[0]);
@@ -1799,10 +2020,15 @@ function resetTargetCharFormat() {
   const els = target.mode === 'span' ? [target.element] : target.elements;
 
   els.forEach((el) => {
+    unwrapJustifySpans(el);
+    delete el.dataset.justifyMode;
     delete el.dataset.lsPt;
     delete el.dataset.fsPt;
     el.style.letterSpacing = '';
     el.style.fontSize = '';
+    el.style.textAlign = 'left';
+    el.style.textAlignLast = '';
+    el.style.textJustify = '';
   });
 
   updateWordCharStatusUI(els[0]);
@@ -1841,21 +2067,19 @@ function setBlockTextAlign(alignMode) {
   }
 
   blocks.forEach((b) => {
-    b.style.textAlign = alignMode;
-    b.style.textJustify = alignMode === 'justify' ? 'inter-cluster' : '';
-    b.style.textAlignLast = alignMode === 'justify' ? 'left' : '';
+    if (alignMode === 'justify') {
+      applyThaiJustifyToBlock(b, false);
+    } else {
+      unwrapJustifySpans(b);
+      delete b.dataset.justifyMode;
+      b.style.textAlign = alignMode;
+      b.style.textJustify = '';
+      b.style.textAlignLast = '';
+    }
   });
-  markManualLayoutDirty();
-}
 
-function countGraphemesThai(str) {
-  const clean = String(str || '').replace(/\u00a0/g, ' ').trim();
-  if (!clean) return 0;
-  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-    const seg = new Intl.Segmenter('th', { granularity: 'grapheme' });
-    return Array.from(seg.segment(clean)).length;
-  }
-  return Array.from(clean).length;
+  updateWordCharStatusUI(blocks[0]);
+  markManualLayoutDirty();
 }
 
 function distributeLineFullWidth() {
@@ -1865,45 +2089,26 @@ function distributeLineFullWidth() {
     alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดหรือย่อหน้าที่ต้องการกระจายเต็มบรรทัดก่อน');
     return;
   }
-
-  delete blk.dataset.lsPt;
-  blk.style.letterSpacing = '0pt';
-
-  const cs = getComputedStyle(blk);
-  const scale = Math.max(0.2, currentZoomScale || 1);
-  const padL = parseFloat(cs.paddingLeft) || 0;
-  const padR = parseFloat(cs.paddingRight) || 0;
-  const indentPx = parseFloat(cs.textIndent) || 0;
-  const availPx = blk.clientWidth - padL - padR - indentPx;
-
-  const range = document.createRange();
-  range.selectNodeContents(blk);
-  const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 1);
-  const distinctLines = new Set(rects.map((r) => Math.round(r.top / 6))).size;
-
-  if (distinctLines <= 1 && rects.length > 0) {
-    const minLeft = Math.min(...rects.map((r) => r.left));
-    const maxRight = Math.max(...rects.map((r) => r.right));
-    const textWidthPx = (maxRight - minLeft) / scale;
-    const graphemeCount = countGraphemesThai(blk.innerText || blk.textContent);
-
-    if (graphemeCount > 1 && textWidthPx < availPx - 2) {
-      const perCharPx = (availPx - textWidthPx - 1.5) / (graphemeCount - 1);
-      const perCharPt = Math.max(0, Math.round((perCharPx * 0.75) * 100) / 100);
-      blk.dataset.lsPt = String(perCharPt);
-      blk.style.letterSpacing = `${perCharPt}pt`;
-      blk.style.textAlign = 'left';
-      blk.style.textAlignLast = '';
-      blk.style.textJustify = '';
-    }
-  } else {
-    blk.style.letterSpacing = '';
-    blk.style.textAlign = 'justify';
-    blk.style.textJustify = 'inter-character';
-    blk.style.textAlignLast = 'justify';
-  }
-
+  applyThaiJustifyToBlock(blk, true);
   updateWordCharStatusUI(blk);
+  markManualLayoutDirty();
+}
+
+function justifyAllBodyParagraphs() {
+  if (!isWordEditMode) return;
+  let count = 0;
+  document.querySelectorAll('#a4PreviewRoot .a4-page [data-slot^="body_"]').forEach((blk) => {
+    const txt = (blk.innerText || '').trim();
+    // เว้นย่อหน้าลงท้าย "จึงเรียนมา..." ไม่ต้องบังคับตัด เพราะปกติตั้งให้อยู่ 1 บรรทัด
+    if (txt.startsWith('จึงเรียนมา')) return;
+    applyThaiJustifyToBlock(blk, false);
+    count++;
+  });
+  if (count === 0) {
+    alert('ไม่พบย่อหน้าเนื้อหาให้จัดเต็มแนว');
+    return;
+  }
+  updateWordCharStatusUI(getCurrentEditableBlock());
   markManualLayoutDirty();
 }
 
@@ -1932,6 +2137,11 @@ function equalizePageFontSizes() {
       delete el.dataset.fsPt;
       el.style.fontFamily = targetFont;
       el.style.fontSize = `${targetPt}pt`;
+    });
+
+    // คำนวณเต็มแนวใหม่ถ้ามีจุดที่เปิดจัดเต็มแนวไว้
+    page.querySelectorAll('[data-justify-mode]').forEach((blk) => {
+      applyThaiJustifyToBlock(blk, blk.dataset.justifyMode === 'full');
     });
   });
 
@@ -2496,11 +2706,17 @@ async function exportToWordDoc() {
 }
 
 function printPdf() {
-  if (isWordEditMode) {
-    isWordEditMode = false;
-    updateWordEditStatusUI();
+  const wasEditing = isWordEditMode;
+  if (wasEditing) {
+    document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((p) => {
+      p.classList.remove('is-word-editing');
+      p.removeAttribute('contenteditable');
+    });
   }
   window.print();
+  if (wasEditing) {
+    updateWordEditStatusUI();
+  }
 }
 
 function renderPreview(forceFresh = false, ignoreSaved = false) {
@@ -2517,7 +2733,7 @@ function renderPreview(forceFresh = false, ignoreSaved = false) {
     isManualLayoutActive = true;
     const totalPages = root.querySelectorAll('.a4-page').length;
     document.getElementById('previewMetaLabel').textContent =
-      `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ใช้ฟอร์มที่บันทึกไว้)`;
+      `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
     updateWordEditStatusUI();
     return;
   }
@@ -2586,7 +2802,7 @@ function renderDynamicFields() {
         document.getElementById('customBodyTextarea').value = customBodyText;
       }
       setFormSaveStatus('dirty');
-      if (isManualLayoutActive) {
+      if (isManualLayoutActive || isWordEditMode) {
         document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p, idx) => {
           const person = printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0];
           updatePage1DataInPlace(p, tpl, fieldValues, person);
@@ -2606,7 +2822,6 @@ function selectTemplate(tplId) {
   const select = document.getElementById('templateSelect');
   if (select) select.value = tpl.id;
 
-  isWordEditMode = false;
   lastActiveBlockEl = null;
   lastActiveTableCellEl = null;
 
@@ -2633,15 +2848,20 @@ function selectTemplate(tplId) {
   const bodyArea = document.getElementById('customBodyTextarea');
   if (bodyArea) bodyArea.value = customBodyText;
 
+  // ถ้ายังไม่เคยบันทึกฟอร์ม -> ปลดล็อคจัดอิสระทั้งหน้าอัตโนมัติ!
+  // ถ้าเคยบันทึกไว้แล้ว -> ล็อคฟอร์มพร้อมใช้งานทันที
+  const savedAt = getSavedPagesMap()[tpl.id]?.savedAt;
+  const hasSaved = Boolean(tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html);
+  isWordEditMode = !hasSaved;
+
   renderDynamicFields();
   renderPeoplePreview();
   renderPreview(false, false);
 
-  const savedAt = getSavedPagesMap()[tpl.id]?.savedAt;
-  if (tpl.savedFormHtml || savedAt) {
-    setFormSaveStatus('saved', savedAt ? `✅ โหลดฟอร์มที่บันทึกไว้ (${savedAt})` : '✅ โหลดฟอร์มที่บันทึกไว้แล้ว');
+  if (hasSaved) {
+    setFormSaveStatus('saved', savedAt ? `🔒 ล็อคฟอร์มที่บันทึกแล้ว (${savedAt})` : '🔒 ล็อคฟอร์มที่บันทึกแล้ว');
   } else {
-    setFormSaveStatus('ready');
+    setFormSaveStatus('ready', '🔓 จัดอิสระทั้งหน้า (กด "💾 บันทึกฟอร์ม" เพื่อล็อค)');
   }
   setDataApplyStatus('');
   updateWordCharStatusUI(null);
@@ -3019,7 +3239,7 @@ function renderManageTemplatesList() {
     <div class="p-3 bg-white flex flex-wrap items-center justify-between gap-2">
       <div class="min-w-0 flex-1">
         <div class="font-semibold text-slate-800 truncate">${escapeHtml(t.name)}</div>
-        <div class="text-[11px] text-slate-500">ID: <code>${escapeHtml(t.id)}</code> · ประเภท: ${t.category === 'memo' ? 'บันทึกข้อความ' : 'หนังสือภายนอก'} ${t.savedFormHtml ? '· ✅ บันทึกจัดหน้าไว้แล้ว' : ''}</div>
+        <div class="text-[11px] text-slate-500">ID: <code>${escapeHtml(t.id)}</code> · ประเภท: ${t.category === 'memo' ? 'บันทึกข้อความ' : 'หนังสือภายนอก'} ${t.savedFormHtml ? '· 🔒 บันทึกและล็อคแล้ว' : '· 🔓 ยังไม่ล็อค'}</div>
       </div>
       <div class="flex items-center gap-1.5">
         <button type="button" data-use-tpl="${escapeHtml(t.id)}" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-medium cursor-pointer">ใช้งาน</button>
@@ -3336,7 +3556,7 @@ function bindAllEvents() {
   document.getElementById('includeAttachmentChk')?.addEventListener('change', (e) => {
     includeAttachment = e.target.checked;
     setFormSaveStatus('dirty');
-    if (isManualLayoutActive) {
+    if (isManualLayoutActive || isWordEditMode) {
       injectDataIntoForm();
     } else {
       renderFreshPreviewFromTemplate();
@@ -3346,7 +3566,7 @@ function bindAllEvents() {
   document.getElementById('includeCopyStampChk')?.addEventListener('change', (e) => {
     includeCopyStamp = e.target.checked;
     setFormSaveStatus('dirty');
-    if (!isManualLayoutActive) {
+    if (!isManualLayoutActive && !isWordEditMode) {
       renderFreshPreviewFromTemplate();
     } else {
       const root = document.getElementById('a4PreviewRoot');
@@ -3368,7 +3588,7 @@ function bindAllEvents() {
     if (autoBodySync && tpl) {
       customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
       document.getElementById('customBodyTextarea').value = customBodyText;
-      if (!isManualLayoutActive) renderFreshPreviewFromTemplate();
+      if (!isManualLayoutActive && !isWordEditMode) renderFreshPreviewFromTemplate();
     }
   });
 
@@ -3377,7 +3597,7 @@ function bindAllEvents() {
     if (!tpl) return;
     customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
-    if (!isManualLayoutActive) renderFreshPreviewFromTemplate();
+    if (!isManualLayoutActive && !isWordEditMode) renderFreshPreviewFromTemplate();
   });
 
   document.getElementById('customBodyTextarea')?.addEventListener('input', (e) => {
@@ -3386,7 +3606,7 @@ function bindAllEvents() {
     document.getElementById('autoBodySyncChk').checked = false;
     setFormSaveStatus('dirty');
     const tpl = getActiveTemplate();
-    if (isManualLayoutActive) {
+    if (isManualLayoutActive || isWordEditMode) {
       document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p, idx) => {
         const person = printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0];
         updatePage1DataInPlace(p, tpl, fieldValues, person);
@@ -3468,10 +3688,10 @@ function bindAllEvents() {
       saveTemplates(false);
     }
     isManualLayoutActive = false;
-    isWordEditMode = false;
+    isWordEditMode = true;
     renderPreview(true, true);
     updateWordCharStatusUI(null);
-    setFormSaveStatus('dirty', '↺ ล้างการจัดหน้าแล้ว — กด "💾 บันทึกฟอร์ม" หากต้องการบันทึกค่าเดิม');
+    setFormSaveStatus('dirty', '↺ ล้างการจัดหน้าแล้ว — จัดอิสระใหม่แล้วกด "💾 บันทึกฟอร์ม" เพื่อล็อค');
   });
 
   const previewRoot = document.getElementById('a4PreviewRoot');
@@ -3502,6 +3722,7 @@ function bindAllEvents() {
   document.getElementById('wordAlignRightBtn')?.addEventListener('click', () => setBlockTextAlign('right'));
   document.getElementById('wordAlignJustifyBtn')?.addEventListener('click', () => setBlockTextAlign('justify'));
   document.getElementById('wordDistributeFullBtn')?.addEventListener('click', distributeLineFullWidth);
+  document.getElementById('wordJustifyAllBodyBtn')?.addEventListener('click', justifyAllBodyParagraphs);
 
   document.getElementById('wordCondenseBtn')?.addEventListener('click', () => adjustCharSpacing(-0.15));
   document.getElementById('wordExpandBtn')?.addEventListener('click', () => adjustCharSpacing(0.15));
@@ -3570,7 +3791,7 @@ function bindAllEvents() {
     el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
       readLayoutPanelInputs();
       applyLayoutStylesToDocument(workingLayoutConfig);
-      if (!isManualLayoutActive) renderFreshPreviewFromTemplate();
+      if (!isManualLayoutActive && !isWordEditMode) renderFreshPreviewFromTemplate();
       setFormSaveStatus('dirty');
     });
   });
