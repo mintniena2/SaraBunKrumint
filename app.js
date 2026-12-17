@@ -1,9 +1,10 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
+// - ฝัง Web App URL สำหรับซิงค์ Google Sheets อัตโนมัติทุกเครื่องแล้ว
+// - โหมดหมึกดำสนิท (#000000) ทั้งตัวหนังสือและเส้นตาราง เพื่อความคมชัดสูงสุดเวลาปริ้น
 // - ปลดล็อคจัดอิสระทั้งหน้าอัตโนมัติ (ไม่มีล็อค) เมื่อกด "💾 บันทึกฟอร์ม (ล็อค)" ค่อยล็อคฟอร์ม
 // - ปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" เติมรายชื่อ Excel ลงตาราง/จุดข้อมูลเดิมโดยฟอร์มที่ล็อคไว้ไม่ขยับ
 // - "เต็มแนว" และ "กระจายเต็มบรรทัด" คำนวณความกว้างภาษาไทยรายบรรทัด (ขอบขวาตรงเป๊ะ ไม่มีรูโหว่)
-// - ล็อคขนาดกระดาษตอนสั่งพิมพ์ 210mm + padding เท่าหน้าจอ 1:1
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
@@ -13,7 +14,7 @@ const STORAGE_KEY_SAVED_PAGES = 'sarabun_krumint_saved_pages_v1';
 const STORAGE_KEY_APPS_SCRIPT_URL = 'sarabun_krumint_apps_script_url_v1';
 const GARUDA_SRC = './garuda.png';
 
-// 👉 นำ Web App URL ที่ Deploy จาก Google Apps Script มาวางที่นี่เพื่อให้ทุกเครื่องซิงค์อัตโนมัติ:
+// Web App URL จาก Google Apps Script (ซิงค์อัตโนมัติทุกเครื่อง)
 const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwYyDF0mzJbW_X2S02RhQcLuGkG8b-Bar727bA2vltM5QlsYhcHpbrCn7zk_q1auh12/exec';
 
 const DEFAULT_LAYOUT_CONFIG = {
@@ -553,8 +554,6 @@ async function saveUnifiedForm() {
   const cleanHtml = cleanContainer.innerHTML;
   tpl.savedFormHtml = cleanHtml;
   isManualLayoutActive = true;
-
-  // ล็อคฟอร์มทันทีหลังจากบันทึกเสร็จ
   isWordEditMode = false;
 
   const map = getSavedPagesMap();
@@ -611,7 +610,7 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
   const colStyles = headerCells.map((hCell, cIdx) => {
     const refTd = sampleRow && sampleRow.cells[cIdx] ? sampleRow.cells[cIdx] : hCell;
     const align = refTd?.style?.textAlign || (cIdx === 0 || cIdx === 1 ? 'center' : 'left');
-    const border = refTd?.style?.border || '1px solid #111';
+    const border = refTd?.style?.border || '1px solid #000000';
     const pt = refTd?.style?.paddingTop || '4pt';
     const pb = refTd?.style?.paddingBottom || '4pt';
     const pl = refTd?.style?.paddingLeft || '6pt';
@@ -619,7 +618,7 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
     const key = resolveColumnKeyFromHeaderText(hCell.innerText, attCols, cIdx);
     return {
       key,
-      cssText: `border:${border}; padding-top:${pt}; padding-bottom:${pb}; padding-left:${pl}; padding-right:${pr}; text-align:${align};`
+      cssText: `border:${border}; padding-top:${pt}; padding-bottom:${pb}; padding-left:${pl}; padding-right:${pr}; text-align:${align}; color:#000000;`
     };
   });
 
@@ -768,7 +767,6 @@ function injectDataIntoForm() {
 
     root.innerHTML = '';
     root.appendChild(newFrag);
-    // รันจัดเต็มแนวหลังเข้า DOM เพื่อวัดความกว้างจริงได้แม่นยำ
     root.querySelectorAll('.a4-page[data-page-type="external"], .a4-page[data-page-type="memo"]').forEach((p) => {
       p.querySelectorAll('[data-justify-mode]').forEach((blk) => {
         applyThaiJustifyToBlock(blk, blk.dataset.justifyMode === 'full');
@@ -1156,20 +1154,20 @@ function unlockPageForFreeEditing(pageEl) {
 
       const tbl = document.createElement('table');
       tbl.setAttribute('data-free-header-table', '1');
-      tbl.style.cssText = `width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:6pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};`;
+      tbl.style.cssText = `width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:6pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;`;
 
       const leftCellHtml = docNumLines
-        .map((ln, idx) => `<p data-free-block="1" data-slot="docNum_${idx}" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt;">${ln}</p>`)
+        .map((ln, idx) => `<p data-free-block="1" data-slot="docNum_${idx}" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${ln}</p>`)
         .join('');
       const rightCellHtml = agencyLines
-        .map((ln, idx) => `<p data-free-block="1" data-slot="agency_${idx}" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt;">${ln}</p>`)
+        .map((ln, idx) => `<p data-free-block="1" data-slot="agency_${idx}" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${ln}</p>`)
         .join('');
 
       tbl.innerHTML = `
         <tr>
-          <td style="width:37.5%; vertical-align:top; padding:0 4pt 0 0; font-size:${cfg.fontSizePt}pt;">${leftCellHtml}</td>
+          <td style="width:37.5%; vertical-align:top; padding:0 4pt 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${leftCellHtml}</td>
           <td style="width:18.75%; text-align:center; vertical-align:top; padding:0;">${garudaHtml}</td>
-          <td style="width:43.75%; vertical-align:top; padding:0 0 0 4pt; line-height:1.24; font-size:${cfg.fontSizePt}pt;">${rightCellHtml}</td>
+          <td style="width:43.75%; vertical-align:top; padding:0 0 0 4pt; line-height:1.24; font-size:${cfg.fontSizePt}pt; color:#000000;">${rightCellHtml}</td>
         </tr>
       `;
       frag.appendChild(tbl);
@@ -1178,7 +1176,7 @@ function unlockPageForFreeEditing(pageEl) {
     const dateEl = topWrap.querySelector('[data-doc-region="docDate"]');
     if (dateEl) {
       splitHtmlOnBr(dateEl.innerHTML).forEach((ln, idx) => {
-        frag.appendChild(makeFreeP(ln, `margin:6pt 0; padding-left:${cfg.dateLeftPct}%; font-size:${cfg.fontSizePt}pt;`, `docDate_${idx}`));
+        frag.appendChild(makeFreeP(ln, `margin:6pt 0; padding-left:${cfg.dateLeftPct}%; font-size:${cfg.fontSizePt}pt; color:#000000;`, `docDate_${idx}`));
       });
     }
 
@@ -1189,9 +1187,9 @@ function unlockPageForFreeEditing(pageEl) {
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          frag.appendChild(makeFreeP(`เรื่อง${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0; font-size:${cfg.fontSizePt}pt;`, `subject_${idx}`));
+          frag.appendChild(makeFreeP(`เรื่อง${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, `subject_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt; font-size:${cfg.fontSizePt}pt;`, `subject_${idx}`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `subject_${idx}`));
         }
       });
     }
@@ -1202,9 +1200,9 @@ function unlockPageForFreeEditing(pageEl) {
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          frag.appendChild(makeFreeP(`เรียน${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0; font-size:${cfg.fontSizePt}pt;`, `recipient_${idx}`));
+          frag.appendChild(makeFreeP(`เรียน${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, `recipient_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt; font-size:${cfg.fontSizePt}pt;`, `recipient_${idx}`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `recipient_${idx}`));
         }
       });
     }
@@ -1215,9 +1213,9 @@ function unlockPageForFreeEditing(pageEl) {
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
         if (idx === 0) {
-          frag.appendChild(makeFreeP(`สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt; font-size:${cfg.fontSizePt}pt;`, `att_${idx}`));
+          frag.appendChild(makeFreeP(`สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `att_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; font-size:${cfg.fontSizePt}pt;`, `att_${idx}`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `att_${idx}`));
         }
       });
     }
@@ -1232,7 +1230,7 @@ function unlockPageForFreeEditing(pageEl) {
           const isLast = idx === lines.length - 1;
           const indentVal = isFirst ? `${cfg.indentMm}mm` : '0mm';
           const mbVal = isLast ? `${cfg.paragraphGapPt}pt` : '0';
-          let css = `margin:0 0 ${mbVal} 0; text-indent:${indentVal}; text-align:left; white-space:pre-wrap; font-size:${cfg.fontSizePt}pt;`;
+          let css = `margin:0 0 ${mbVal} 0; text-indent:${indentVal}; text-align:left; white-space:pre-wrap; font-size:${cfg.fontSizePt}pt; color:#000000;`;
           if (child.classList.contains('doc-indent-singleline')) {
             css += ` letter-spacing:${cfg.closingLetterSpacingPx}px;`;
           }
@@ -1249,9 +1247,9 @@ function unlockPageForFreeEditing(pageEl) {
       });
       signLines.forEach((ln, idx) => {
         if (idx === 0) {
-          frag.appendChild(makeFreeP(ln, `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt;`, `signer_${idx}`));
+          frag.appendChild(makeFreeP(ln, `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
         } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt;`, `signer_${idx}`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
         }
       });
     }
@@ -1261,7 +1259,7 @@ function unlockPageForFreeEditing(pageEl) {
       splitHtmlOnBr(ln.innerHTML).forEach((part) => footerLines.push(part));
     });
     footerLines.forEach((ln, idx) => {
-      frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight}; font-size:${cfg.fontSizePt}pt;`, `footer_${idx}`));
+      frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight}; font-size:${cfg.fontSizePt}pt; color:#000000;`, `footer_${idx}`));
     });
 
     pageEl.innerHTML = '';
@@ -1279,11 +1277,11 @@ function unlockPageForFreeEditing(pageEl) {
     const garudaHtml = pageEl.querySelector('img')?.outerHTML || '';
     const hdrTbl = document.createElement('table');
     hdrTbl.setAttribute('data-free-header-table', '1');
-    hdrTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:10pt;';
+    hdrTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:10pt; color:#000000;';
     hdrTbl.innerHTML = `
       <tr>
         <td style="width:20%; vertical-align:bottom; padding:0;">${garudaHtml}</td>
-        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%;"><p data-free-block="1" data-slot="memoTitle_0" style="margin:0; font-size:29pt; font-weight:bold;">บันทึกข้อความ</p></td>
+        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%; color:#000000;"><p data-free-block="1" data-slot="memoTitle_0" style="margin:0; font-size:29pt; font-weight:bold; color:#000000;">บันทึกข้อความ</p></td>
       </tr>
     `;
     frag.appendChild(hdrTbl);
@@ -1291,7 +1289,7 @@ function unlockPageForFreeEditing(pageEl) {
     const agEl = pageEl.querySelector('[data-doc-region="agencyBlock"]');
     if (agEl) {
       splitHtmlOnBr(agEl.innerHTML).forEach((ln, idx, arr) => {
-        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '3pt' : '0'} 0; font-size:${cfg.fontSizePt}pt;`, `agency_${idx}`));
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '3pt' : '0'} 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, `agency_${idx}`));
       });
     }
 
@@ -1300,11 +1298,11 @@ function unlockPageForFreeEditing(pageEl) {
     if (docNumEl || docDateEl) {
       const metaTbl = document.createElement('table');
       metaTbl.setAttribute('data-free-header-table', '1');
-      metaTbl.style.cssText = `width:100%; border-collapse:collapse; margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};`;
+      metaTbl.style.cssText = `width:100%; border-collapse:collapse; margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;`;
       metaTbl.innerHTML = `
         <tr>
-          <td style="width:52%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt;"><p data-free-block="1" data-slot="docNum_0" style="margin:0; font-size:${cfg.fontSizePt}pt;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
-          <td style="width:48%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt;"><p data-free-block="1" data-slot="docDate_0" style="margin:0; font-size:${cfg.fontSizePt}pt;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
+          <td style="width:52%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt; color:#000000;"><p data-free-block="1" data-slot="docNum_0" style="margin:0; font-size:${cfg.fontSizePt}pt; color:#000000;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
+          <td style="width:48%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt; color:#000000;"><p data-free-block="1" data-slot="docDate_0" style="margin:0; font-size:${cfg.fontSizePt}pt; color:#000000;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
         </tr>
       `;
       frag.appendChild(metaTbl);
@@ -1314,14 +1312,14 @@ function unlockPageForFreeEditing(pageEl) {
     if (subjEl) {
       splitHtmlOnBr(subjEl.innerHTML).forEach((ln, idx, arr) => {
         const isLast = idx === arr.length - 1;
-        frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '8pt' : '0'} 0;${isLast ? ' border-bottom:1px solid #111; padding-bottom:4pt;' : ''} font-size:${cfg.fontSizePt}pt;`, `subject_${idx}`));
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '8pt' : '0'} 0;${isLast ? ' border-bottom:1px solid #000000; padding-bottom:4pt;' : ''} font-size:${cfg.fontSizePt}pt; color:#000000;`, `subject_${idx}`));
       });
     }
 
     const recEl = pageEl.querySelector('[data-doc-region="recipient"]');
     if (recEl) {
       splitHtmlOnBr(recEl.innerHTML).forEach((ln, idx, arr) => {
-        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '8pt' : '0'} 0; font-size:${cfg.fontSizePt}pt;`, `recipient_${idx}`));
+        frag.appendChild(makeFreeP(ln, `margin:0 0 ${idx === arr.length - 1 ? '8pt' : '0'} 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, `recipient_${idx}`));
       });
     }
 
@@ -1333,7 +1331,7 @@ function unlockPageForFreeEditing(pageEl) {
         lines.forEach((ln, idx) => {
           const isFirst = idx === 0;
           const isLast = idx === lines.length - 1;
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? `${cfg.paragraphGapPt}pt` : '0'} 0; text-indent:${isFirst ? `${cfg.indentMm}mm` : '0mm'}; text-align:left; white-space:pre-wrap; font-size:${cfg.fontSizePt}pt;`, `body_${bodyLineCounter++}`));
+          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? `${cfg.paragraphGapPt}pt` : '0'} 0; text-indent:${isFirst ? `${cfg.indentMm}mm` : '0mm'}; text-align:left; white-space:pre-wrap; font-size:${cfg.fontSizePt}pt; color:#000000;`, `body_${bodyLineCounter++}`));
         });
       });
     }
@@ -1346,7 +1344,7 @@ function unlockPageForFreeEditing(pageEl) {
         splitHtmlOnBr(ln.innerHTML).forEach((p) => signLines.push(p));
       });
       signLines.forEach((ln, idx) => {
-        frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4; font-size:${cfg.fontSizePt}pt;`, `signer_${idx}`));
+        frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
       });
     }
 
@@ -1361,7 +1359,7 @@ function unlockPageForFreeEditing(pageEl) {
       Array.from(hdr.children).forEach((c, idx, arr) => {
         splitHtmlOnBr(c.innerHTML).forEach((ln, j, jArr) => {
           const isVeryLast = idx === arr.length - 1 && j === jArr.length - 1;
-          frag.appendChild(makeFreeP(ln, `text-align:center; font-weight:bold; font-size:${cfg.fontSizePt}pt; line-height:1.35; margin:0 0 ${isVeryLast ? '10pt' : '0'} 0;`, `attHeader_${attHIdx++}`));
+          frag.appendChild(makeFreeP(ln, `text-align:center; font-weight:bold; font-size:${cfg.fontSizePt}pt; line-height:1.35; margin:0 0 ${isVeryLast ? '10pt' : '0'} 0; color:#000000;`, `attHeader_${attHIdx++}`));
         });
       });
     }
@@ -1379,13 +1377,13 @@ function unlockPageForFreeEditing(pageEl) {
         const textSpan = row.querySelectorAll('span')[1];
         const html = `<span class="square-checkbox">&nbsp;</span>&nbsp;&nbsp;&nbsp;${textSpan ? textSpan.innerHTML : row.innerText}`;
         const mb = idx === arr.length - 1 ? '18pt' : '6pt';
-        frag.appendChild(makeFreeP(html, `margin:0 0 ${mb} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt;`, `attChk_${idx}`));
+        frag.appendChild(makeFreeP(html, `margin:0 0 ${mb} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt; color:#000000;`, `attChk_${idx}`));
       });
     }
 
     const verifiedEl = pageEl.querySelector('[data-doc-region="attachmentVerified"]');
     if (verifiedEl) {
-      frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt;`, 'attVerified_0'));
+      frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, 'attVerified_0'));
     }
 
     const signWrap = pageEl.querySelector('[data-doc-region="attachmentSigners"]');
@@ -1393,13 +1391,13 @@ function unlockPageForFreeEditing(pageEl) {
       signWrap.querySelectorAll('[data-att-sign-line]').forEach((ln, idx) => {
         const pl = ln.getAttribute('data-pl') || '20%';
         const mb = ln.getAttribute('data-mb') || '0pt';
-        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${mb} 0; padding-left:${pl}; font-size:${cfg.fontSizePt}pt; line-height:1.4;`, `attSign_${idx}`));
+        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${mb} 0; padding-left:${pl}; font-size:${cfg.fontSizePt}pt; line-height:1.4; color:#000000;`, `attSign_${idx}`));
       });
     }
 
     const stampNote = pageEl.querySelector('[data-doc-region="attachmentStampNote"]');
     if (stampNote) {
-      frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0;`, 'attStamp_0'));
+      frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0; color:#000000;`, 'attStamp_0'));
     }
 
     pageEl.innerHTML = '';
@@ -1684,7 +1682,7 @@ function addBlankA4Page() {
     blank.setAttribute('spellcheck', 'false');
     blank.classList.add('is-word-editing');
   }
-  blank.innerHTML = `<p data-free-block="1" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0; text-indent:${workingLayoutConfig.indentMm}mm; text-align:left; font-size:${workingLayoutConfig.fontSizePt}pt;">(พิมพ์ข้อความหรือจัดหน้าเพิ่มเติมในหน้านี้...)</p>`;
+  blank.innerHTML = `<p data-free-block="1" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0; text-indent:${workingLayoutConfig.indentMm}mm; text-align:left; font-size:${workingLayoutConfig.fontSizePt}pt; color:#000000;">(พิมพ์ข้อความหรือจัดหน้าเพิ่มเติมในหน้านี้...)</p>`;
   root.appendChild(blank);
   markManualLayoutDirty();
   blank.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1796,7 +1794,6 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
 
   if (lines.length === 0) return;
 
-  // วัดความกว้างและคำนวณ letter-spacing ของแต่ละบรรทัดก่อนแก้ไข DOM
   const lineSpecs = lines.map((line, idx) => {
     const gs = line.graphemes.slice();
     if (idx > 0 && !lines[idx - 1].hardBreakAfter) {
@@ -1844,7 +1841,6 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
     };
   });
 
-  // ห่อแต่ละบรรทัดจากหลังมาหน้า เพื่อไม่ให้ offset ของบรรทัดก่อนหน้าเคลื่อน
   for (let i = lineSpecs.length - 1; i >= 0; i--) {
     const spec = lineSpecs[i];
     if (!spec.valid) continue;
@@ -2029,6 +2025,8 @@ function resetTargetCharFormat() {
     el.style.textAlign = 'left';
     el.style.textAlignLast = '';
     el.style.textJustify = '';
+    el.style.backgroundColor = '';
+    el.style.color = '#000000';
   });
 
   updateWordCharStatusUI(els[0]);
@@ -2099,7 +2097,6 @@ function justifyAllBodyParagraphs() {
   let count = 0;
   document.querySelectorAll('#a4PreviewRoot .a4-page [data-slot^="body_"]').forEach((blk) => {
     const txt = (blk.innerText || '').trim();
-    // เว้นย่อหน้าลงท้าย "จึงเรียนมา..." ไม่ต้องบังคับตัด เพราะปกติตั้งให้อยู่ 1 บรรทัด
     if (txt.startsWith('จึงเรียนมา')) return;
     applyThaiJustifyToBlock(blk, false);
     count++;
@@ -2120,6 +2117,7 @@ function equalizePageFontSizes() {
   document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((page) => {
     page.style.fontSize = `${targetPt}pt`;
     page.style.fontFamily = targetFont;
+    page.style.color = '#000000';
 
     page.querySelectorAll('p, div, span, td, th, b, i, u, strong, em, font').forEach((el) => {
       const slot = el.getAttribute('data-slot') || '';
@@ -2137,9 +2135,12 @@ function equalizePageFontSizes() {
       delete el.dataset.fsPt;
       el.style.fontFamily = targetFont;
       el.style.fontSize = `${targetPt}pt`;
+      el.style.color = '#000000';
+      if (!el.classList.contains('square-checkbox')) {
+        el.style.backgroundColor = '';
+      }
     });
 
-    // คำนวณเต็มแนวใหม่ถ้ามีจุดที่เปิดจัดเต็มแนวไว้
     page.querySelectorAll('[data-justify-mode]').forEach((blk) => {
       applyThaiJustifyToBlock(blk, blk.dataset.justifyMode === 'full');
     });
@@ -2228,7 +2229,7 @@ function tableAddColumn() {
     const refCell = row.cells[colIdx] || row.cells[row.cells.length - 1];
     const isHeader = refCell && refCell.tagName === 'TH';
     const newCell = document.createElement(isHeader ? 'th' : 'td');
-    newCell.style.cssText = refCell ? refCell.style.cssText : 'border:1px solid #111; padding:4pt 6pt;';
+    newCell.style.cssText = refCell ? refCell.style.cssText : 'border:1px solid #000000; padding:4pt 6pt; color:#000000;';
     if (rIdx === 0) {
       newCell.style.width = '14%';
     } else {
@@ -2328,7 +2329,7 @@ function tableToggleBorders() {
     if (hasBorder) {
       c.style.border = 'none';
     } else {
-      c.style.border = '1px solid #111111';
+      c.style.border = '1px solid #000000';
     }
   });
   markManualLayoutDirty();
@@ -2338,28 +2339,28 @@ function insertNewEditableTable() {
   if (!isWordEditMode) return;
   const cfg = workingLayoutConfig;
   const tableHtml = `
-    <table style="width:100%; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
+    <table style="width:100%; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
       <thead>
         <tr>
-          <th style="border:1px solid #111; padding:5pt; width:10%; text-align:center; font-weight:bold;">ที่</th>
-          <th style="border:1px solid #111; padding:5pt; width:45%; text-align:center; font-weight:bold;">รายการ</th>
-          <th style="border:1px solid #111; padding:5pt; width:45%; text-align:center; font-weight:bold;">หมายเหตุ</th>
+          <th style="border:1px solid #000000; padding:5pt; width:10%; text-align:center; font-weight:bold; color:#000000;">ที่</th>
+          <th style="border:1px solid #000000; padding:5pt; width:45%; text-align:center; font-weight:bold; color:#000000;">รายการ</th>
+          <th style="border:1px solid #000000; padding:5pt; width:45%; text-align:center; font-weight:bold; color:#000000;">หมายเหตุ</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">1</td>
-          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
-          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
+          <td style="border:1px solid #000000; padding:4pt 6pt; text-align:center; color:#000000;">1</td>
+          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
+          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
         </tr>
         <tr>
-          <td style="border:1px solid #111; padding:4pt 6pt; text-align:center;">2</td>
-          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
-          <td style="border:1px solid #111; padding:4pt 6pt;">&nbsp;</td>
+          <td style="border:1px solid #000000; padding:4pt 6pt; text-align:center; color:#000000;">2</td>
+          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
+          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
         </tr>
       </tbody>
     </table>
-    <p data-free-block="1" style="margin:6pt 0 0 0; font-size:${cfg.fontSizePt}pt;">&nbsp;</p>
+    <p data-free-block="1" style="margin:6pt 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">&nbsp;</p>
   `;
   const sel = window.getSelection();
   const anchorEl = sel && sel.rangeCount > 0 ? (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode) : null;
@@ -2474,27 +2475,27 @@ function renderMemoPageHtml(tpl, vals, person, pageIdx = 0) {
     ${includeCopyStamp ? '<div data-doc-region="copyStamp" style="text-align:center; color:#cc1111; font-weight:bold; font-size:24pt; line-height:1; margin-bottom:4pt;">สำเนา</div>' : ''}
     <div style="position:relative; display:flex; align-items:flex-end; justify-content:center; min-height:1.6cm; margin-bottom:10pt;">
       <div style="position:absolute; left:0; bottom:0;">${renderGarudaHtml(1.5)}</div>
-      <div style="font-size:29pt; font-weight:bold; line-height:1;">บันทึกข้อความ</div>
+      <div style="font-size:29pt; font-weight:bold; line-height:1; color:#000000;">บันทึกข้อความ</div>
     </div>
 
-    <div style="font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
-      <div data-doc-region="agencyBlock" style="margin-bottom:3pt; font-size:${cfg.fontSizePt}pt;"><b>ส่วนราชการ</b>&nbsp;&nbsp;${escapeHtml(department)}</div>
-      <div style="display:grid; grid-template-columns:52% 48%; margin-bottom:3pt; font-size:${cfg.fontSizePt}pt;">
-        <div data-doc-region="docNumber" style="font-size:${cfg.fontSizePt}pt;"><b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
-        <div data-doc-region="docDate" style="font-size:${cfg.fontSizePt}pt;"><b>วันที่</b>&nbsp;&nbsp;${escapeHtml(docDate)}</div>
+    <div style="font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
+      <div data-doc-region="agencyBlock" style="margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; color:#000000;"><b>ส่วนราชการ</b>&nbsp;&nbsp;${escapeHtml(department)}</div>
+      <div style="display:grid; grid-template-columns:52% 48%; margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
+        <div data-doc-region="docNumber" style="font-size:${cfg.fontSizePt}pt; color:#000000;"><b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
+        <div data-doc-region="docDate" style="font-size:${cfg.fontSizePt}pt; color:#000000;"><b>วันที่</b>&nbsp;&nbsp;${escapeHtml(docDate)}</div>
       </div>
-      <div data-doc-region="subject" style="border-bottom:1px solid #111; padding-bottom:4pt; margin-bottom:8pt; font-size:${cfg.fontSizePt}pt;">
+      <div data-doc-region="subject" style="border-bottom:1px solid #000000; padding-bottom:4pt; margin-bottom:8pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
         <b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}
       </div>
-      <div data-doc-region="recipient" style="margin-bottom:8pt; font-size:${cfg.fontSizePt}pt;"><b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}</div>
+      <div data-doc-region="recipient" style="margin-bottom:8pt; font-size:${cfg.fontSizePt}pt; color:#000000;"><b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}</div>
 
-      <div data-doc-region="body" style="font-size:${cfg.fontSizePt}pt;">
-        ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; font-size:${cfg.fontSizePt}pt;">${escapeHtml(p)}</p>`).join('')}
+      <div data-doc-region="body" style="font-size:${cfg.fontSizePt}pt; color:#000000;">
+        ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(p)}</p>`).join('')}
       </div>
 
-      <div style="display:grid; grid-template-columns:${Math.max(25, cfg.signLeftPct + 15)}% ${Math.min(75, 85 - cfg.signLeftPct)}%; margin-top:26pt; font-size:${cfg.fontSizePt}pt;">
+      <div style="display:grid; grid-template-columns:${Math.max(25, cfg.signLeftPct + 15)}% ${Math.min(75, 85 - cfg.signLeftPct)}%; margin-top:26pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
         <div></div>
-        <div data-doc-region="signerBlock" style="text-align:center; line-height:1.4; font-size:${cfg.fontSizePt}pt;">
+        <div data-doc-region="signerBlock" style="text-align:center; line-height:1.4; font-size:${cfg.fontSizePt}pt; color:#000000;">
           <div>(ลงชื่อ)......................................................</div>
           <div style="margin-top:4pt;">(${escapeHtml(signerName || '.............................................')})</div>
           <div>${escapeHtml(signerPosition)}</div>
@@ -2513,7 +2514,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
 
   const headersHtml = attCols.map((col) => {
     const wStyle = col.width ? `width:${col.width}%;` : '';
-    return `<th style="border:1px solid #111; padding:5pt; ${wStyle} text-align:center; font-weight:bold;">${escapeHtml(col.label)}</th>`;
+    return `<th style="border:1px solid #000000; padding:5pt; ${wStyle} text-align:center; font-weight:bold; color:#000000;">${escapeHtml(col.label)}</th>`;
   }).join('');
 
   const rowsHtml = effectiveRows.map((p, idx) => `
@@ -2521,25 +2522,25 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       ${attCols.map((col) => {
         const align = col.align || (col.key === '__index' || col.key === 'studentCode' ? 'center' : 'left');
         const val = getAttachmentCellDisplayValue(p, col.key, idx);
-        return `<td style="border:1px solid #111; padding:4pt 6pt; text-align:${align};">${escapeHtml(val)}</td>`;
+        return `<td style="border:1px solid #000000; padding:4pt 6pt; text-align:${align}; color:#000000;">${escapeHtml(val)}</td>`;
       }).join('')}
     </tr>`).join('');
 
   return `
   <div class="a4-page a4-page-attachment" data-page-type="attachment" data-page-idx="${pageIdx}">
-    <div data-doc-region="attachmentHeader" style="text-align:center; margin-bottom:10pt; line-height:1.35;">
-      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold;">${escapeHtml(agencyName)}</div>
-      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold;">${escapeHtml(title)}</div>
+    <div data-doc-region="attachmentHeader" style="text-align:center; margin-bottom:10pt; line-height:1.35; color:#000000;">
+      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(agencyName)}</div>
+      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(title)}</div>
     </div>
 
-    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
+    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
       <thead>
         <tr>${headersHtml}</tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
 
-    <div data-doc-region="attachmentCheckboxes" style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt;">
+    <div data-doc-region="attachmentCheckboxes" style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:6pt;">
         <span class="square-checkbox"></span>
         <span>สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............ ราย</span>
@@ -2550,9 +2551,9 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       </div>
     </div>
 
-    <div data-doc-region="attachmentVerified" style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
+    <div data-doc-region="attachmentVerified" style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt; color:#000000;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
 
-    <div data-doc-region="attachmentSigners" style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4;">
+    <div data-doc-region="attachmentSigners" style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4; color:#000000;">
       <div></div>
       <div>
         <div style="margin-bottom:16pt;">
@@ -2566,7 +2567,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       </div>
     </div>
 
-    <div data-doc-region="attachmentStampNote" style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
+    <div data-doc-region="attachmentStampNote" style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt; color:#000000;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
   </div>`;
 }
 
@@ -2646,10 +2647,11 @@ async function exportToWordDoc() {
     page.style.padding = '0';
     page.style.margin = '0';
     page.style.boxShadow = 'none';
+    page.style.color = '#000000';
     const pageBreak = idx < pages.length - 1
       ? '<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />'
       : '';
-    return `<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">${page.innerHTML}</div>${pageBreak}`;
+    return `<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">${page.innerHTML}</div>${pageBreak}`;
   }).join('\n');
 
   const wordHtml = `
@@ -2681,6 +2683,7 @@ async function exportToWordDoc() {
       font-family: 'TH Sarabun New', 'TH SarabunPSK', 'Sarabun', sans-serif;
       font-size: ${cfg.fontSizePt}pt;
       line-height: ${cfg.lineHeight};
+      color: #000000;
     }
     .doc-indent, .doc-indent-singleline {
       text-indent: ${cfg.indentMm}mm;
@@ -2848,8 +2851,6 @@ function selectTemplate(tplId) {
   const bodyArea = document.getElementById('customBodyTextarea');
   if (bodyArea) bodyArea.value = customBodyText;
 
-  // ถ้ายังไม่เคยบันทึกฟอร์ม -> ปลดล็อคจัดอิสระทั้งหน้าอัตโนมัติ!
-  // ถ้าเคยบันทึกไว้แล้ว -> ล็อคฟอร์มพร้อมใช้งานทันที
   const savedAt = getSavedPagesMap()[tpl.id]?.savedAt;
   const hasSaved = Boolean(tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html);
   isWordEditMode = !hasSaved;
@@ -3744,11 +3745,11 @@ function bindAllEvents() {
   document.getElementById('wordInsertLineBtn')?.addEventListener('click', () => {
     const block = getCurrentEditableBlock();
     if (block && block.parentElement) {
-      const p = makeFreeP('&nbsp;', `margin:0; font-size:${workingLayoutConfig.fontSizePt}pt;`);
+      const p = makeFreeP('&nbsp;', `margin:0; font-size:${workingLayoutConfig.fontSizePt}pt; color:#000000;`);
       block.parentElement.insertBefore(p, block.nextSibling);
       markManualLayoutDirty();
     } else {
-      insertHtmlAtCaret(`<p data-free-block="1" style="margin:0; font-size:${workingLayoutConfig.fontSizePt}pt;">&nbsp;</p>`);
+      insertHtmlAtCaret(`<p data-free-block="1" style="margin:0; font-size:${workingLayoutConfig.fontSizePt}pt; color:#000000;">&nbsp;</p>`);
     }
   });
   document.getElementById('wordAddBlankPageBtn')?.addEventListener('click', addBlankA4Page);
