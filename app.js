@@ -3,7 +3,7 @@
 // - ฝัง Web App URL สำหรับซิงค์ Google Sheets อัตโนมัติทุกเครื่องแล้ว
 // - โหมดหมึกดำสนิท (#000000) ทั้งตัวหนังสือและเส้นตาราง เพื่อความคมชัดสูงสุดเวลาปริ้น
 // - ปลดล็อคจัดอิสระทั้งหน้าอัตโนมัติ (ไม่มีล็อค) เมื่อกด "💾 บันทึกฟอร์ม (ล็อค)" ค่อยล็อคฟอร์ม
-// - ปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" เติมรายชื่อ Excel ลงตาราง/จุดข้อมูลเดิมโดยฟอร์มที่ล็อคไว้ไม่ขยับ
+// - ปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" เติมเฉพาะรายชื่อลงตาราง (ล็อคความกว้าง) + เรื่อง/เรียน โดยไม่เขียนทับเนื้อหาที่จัดไว้
 // - ล็อคจุดตัดบรรทัดจากหน้าจอก่อนสั่งพิมพ์ทุกครั้ง (กันบรรทัดขยับเวลาสั่งพิมพ์/PDF)
 // ==========================================
 
@@ -607,6 +607,17 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
     tableEl.appendChild(tbody);
   }
 
+  // ล็อคความกว้างคอลัมน์เดิมของตารางด้วย table-layout: fixed เพื่อไม่ให้ชื่อยาวๆ มาดันตารางขยับ
+  const tblW = tableEl.getBoundingClientRect().width || 600;
+  headerCells.forEach((hCell) => {
+    if (!hCell.style.width) {
+      const pct = Math.max(5, Math.round((hCell.getBoundingClientRect().width / tblW) * 100));
+      hCell.style.width = `${pct}%`;
+    }
+  });
+  tableEl.style.tableLayout = 'fixed';
+  tableEl.style.width = '100%';
+
   const sampleRow = tbody.rows[0] || tableEl.rows[1] || tableEl.rows[0];
   const colStyles = headerCells.map((hCell, cIdx) => {
     const refTd = sampleRow && sampleRow.cells[cIdx] ? sampleRow.cells[cIdx] : hCell;
@@ -616,10 +627,13 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
     const pb = refTd?.style?.paddingBottom || '4pt';
     const pl = refTd?.style?.paddingLeft || '6pt';
     const pr = refTd?.style?.paddingRight || '6pt';
+    const fs = refTd?.style?.fontSize || `${workingLayoutConfig.fontSizePt || 16}pt`;
+    const lh = refTd?.style?.lineHeight || String(workingLayoutConfig.lineHeight || 1.28);
+    const va = refTd?.style?.verticalAlign || 'middle';
     const key = resolveColumnKeyFromHeaderText(hCell.innerText, attCols, cIdx);
     return {
       key,
-      cssText: `border:${border}; padding-top:${pt}; padding-bottom:${pb}; padding-left:${pl}; padding-right:${pr}; text-align:${align}; color:#000000;`
+      cssText: `border:${border}; padding-top:${pt}; padding-bottom:${pb}; padding-left:${pl}; padding-right:${pr}; text-align:${align}; font-size:${fs}; line-height:${lh}; vertical-align:${va}; color:#000000; word-wrap:break-word;`
     };
   });
 
@@ -633,11 +647,86 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
   }).join('');
 }
 
-function updatePage1DataInPlace(pageEl, tpl, vals, person) {
+function updatePrefixedSlotPreserveSpacing(slotEl, labelWord, newValue) {
+  if (!slotEl || !newValue) return;
+  const curHtml = slotEl.innerHTML;
+  const m = curHtml.match(new RegExp(`^((?:<[^>]+>)*${labelWord}(?:<[^>]+>|&nbsp;|\\s)*)`));
+  const prefixHtml = m ? m[1] : `${labelWord}&nbsp;&nbsp;&nbsp;`;
+  slotEl.innerHTML = `${prefixHtml}${escapeHtml(newValue)}`;
+}
+
+// ใช้ตอนกด "📥 นำเข้าข้อมูลลงฟอร์ม" -> แตะเฉพาะ เรื่อง/เรียน (ถ้ากรอกใน Excel) และย่อหน้าที่มีตัวแปรบุคคล {{...}} เท่านั้น
+// ห้ามเขียนทับเนื้อหา/ที่/วันที่/ลงนาม/ส่วนติดต่อที่คุณจัดไว้บนกระดาษ!
+function applyExcelPersonToPage1PreservingLayout(pageEl, tpl, vals, person) {
+  if (!pageEl || !tpl || !person) return;
+  const eff = getEffectiveValuesForPerson(vals, person);
+
+  // 1) อัปเดต "เรื่อง" เฉพาะถ้าในแถว Excel มีกรอกคอลัมน์เรื่องไว้
+  if (person.subject && person.subject.trim()) {
+    const subjectVal = resolveTokens(person.subject.trim(), eff, person, tpl);
+    const subjSlot = pageEl.querySelector('[data-slot="subject_0"]');
+    if (subjSlot) {
+      updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', subjectVal);
+    } else {
+      const subjReg = pageEl.querySelector('[data-doc-region="subject"]');
+      if (subjReg) subjReg.innerHTML = tpl.category === 'memo' ? `<b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subjectVal)}` : escapeHtml(subjectVal);
+    }
+  }
+
+  // 2) อัปเดต "เรียน" เฉพาะถ้าในแถว Excel มีกรอกคอลัมน์เรียนใครไว้
+  if (person.recipient && person.recipient.trim()) {
+    const recVal = resolveTokens(person.recipient.trim(), eff, person, tpl);
+    const recSlot = pageEl.querySelector('[data-slot="recipient_0"]');
+    if (recSlot) {
+      updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', recVal);
+    } else {
+      const recReg = pageEl.querySelector('[data-doc-region="recipient"]');
+      if (recReg) recReg.innerHTML = tpl.category === 'memo' ? `<b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recVal)}` : escapeHtml(recVal);
+    }
+  }
+
+  // 3) ย่อหน้าเนื้อหา: แทนที่เฉพาะย่อหน้าที่มีตัวแปรบุคคล ({{ชื่อ}}, {{นามสกุล}}, {{รหัส}}, {{วุฒิ}}, ฯลฯ) เท่านั้น!
+  const personTokenRegex = /\{\{(คำนำหน้า|ชื่อ|นามสกุล|ชื่อ-นามสกุล|ชื่อนามสกุล|รหัส|รหัสประจำตัว|วุฒิ|วุฒิการศึกษา|ปีจบ|ปีที่จบ|สถานศึกษาเดิม|โรงเรียน|หมายเหตุ|เรียนใคร|เรื่อง)\}\}/;
+  const sourceParagraphs = !autoBodySync && customBodyText && customBodyText.trim().length > 0
+    ? customBodyText.split(/\n\s*\n+/)
+    : (tpl.bodyParagraphs || []);
+
+  const bodyReg = pageEl.querySelector('[data-doc-region="body"]');
+  if (bodyReg) {
+    const existingPs = Array.from(bodyReg.children);
+    sourceParagraphs.forEach((rawP, i) => {
+      if (personTokenRegex.test(rawP) && existingPs[i]) {
+        existingPs[i].innerHTML = escapeHtml(resolveTokens(rawP, eff, person, tpl));
+        if (existingPs[i].dataset.justifyMode) {
+          applyThaiJustifyToBlock(existingPs[i], existingPs[i].dataset.justifyMode === 'full');
+        }
+      }
+    });
+  } else {
+    let bIdx = 0;
+    sourceParagraphs.forEach((rawP) => {
+      const hasPersonToken = personTokenRegex.test(rawP);
+      const rawLines = rawP.split('\n');
+      rawLines.forEach((rawLn) => {
+        const slotEl = pageEl.querySelector(`[data-slot="body_${bIdx}"]`);
+        if (slotEl && hasPersonToken) {
+          const jMode = slotEl.dataset.justifyMode;
+          slotEl.innerHTML = escapeHtml(resolveTokens(rawLn, eff, person, tpl));
+          if (jMode) {
+            applyThaiJustifyToBlock(slotEl, jMode === 'full');
+          }
+        }
+        bIdx++;
+      });
+    });
+  }
+}
+
+// ใช้ตอนผู้ใช้พิมพ์แก้ไขช่องกรอกด้านซ้ายโดยตรง (Side Panel Input)
+function updatePage1DataFromSidebar(pageEl, tpl, vals, person) {
   if (!pageEl || !tpl) return;
   const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
-  const gapSpaces = '&nbsp;'.repeat(Math.max(2, Math.round(cfg.labelGapPx / 4)));
 
   const setSlotHtmlKeepStyle = (slotName, newHtml) => {
     const el = pageEl.querySelector(`[data-slot="${slotName}"]`);
@@ -647,25 +736,20 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
   const docNum = resolveTokens(eff.docNumber || '', eff, person, tpl);
   const docNumEl = pageEl.querySelector('[data-slot="docNum_0"], [data-doc-region="docNumber"]');
   if (docNumEl) {
-    docNumEl.innerHTML = tpl.category === 'memo'
-      ? `<b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNum)}`
-      : `ที่&nbsp;&nbsp;${escapeHtml(docNum)}`;
+    updatePrefixedSlotPreserveSpacing(docNumEl, 'ที่', docNum);
   }
 
   const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
   const docDateEl = pageEl.querySelector('[data-slot="docDate_0"], [data-doc-region="docDate"]');
   if (docDateEl) {
-    docDateEl.innerHTML = tpl.category === 'memo'
-      ? `<b>วันที่</b>&nbsp;&nbsp;${escapeHtml(docDate)}`
-      : escapeHtml(docDate);
+    if (tpl.category === 'memo') updatePrefixedSlotPreserveSpacing(docDateEl, 'วันที่', docDate);
+    else docDateEl.innerHTML = escapeHtml(docDate);
   }
 
   const subject = resolveTokens(eff.subject || '', eff, person, tpl);
   const subjSlot = pageEl.querySelector('[data-slot="subject_0"]');
   if (subjSlot) {
-    subjSlot.innerHTML = tpl.category === 'memo'
-      ? `<b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}`
-      : `เรื่อง${gapSpaces}${escapeHtml(subject)}`;
+    updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', subject);
   } else {
     const subjReg = pageEl.querySelector('[data-doc-region="subject"]');
     if (subjReg) subjReg.innerHTML = tpl.category === 'memo' ? `<b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}` : escapeHtml(subject);
@@ -674,9 +758,7 @@ function updatePage1DataInPlace(pageEl, tpl, vals, person) {
   const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
   const recSlot = pageEl.querySelector('[data-slot="recipient_0"]');
   if (recSlot) {
-    recSlot.innerHTML = tpl.category === 'memo'
-      ? `<b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}`
-      : `เรียน${gapSpaces}${escapeHtml(recipient)}`;
+    updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', recipient);
   } else {
     const recReg = pageEl.querySelector('[data-doc-region="recipient"]');
     if (recReg) recReg.innerHTML = tpl.category === 'memo' ? `<b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}` : escapeHtml(recipient);
@@ -755,7 +837,7 @@ function injectDataIntoForm() {
       const p1 = baseP1.cloneNode(true);
       p1.setAttribute('data-page-idx', String(newFrag.children.length));
       newFrag.appendChild(p1);
-      updatePage1DataInPlace(p1, tpl, fieldValues, person);
+      applyExcelPersonToPage1PreservingLayout(p1, tpl, fieldValues, person);
 
       if (includeAttachment && baseP2) {
         const p2 = baseP2.cloneNode(true);
@@ -777,7 +859,7 @@ function injectDataIntoForm() {
     if (!templatePage1) {
       renderPreview(true, true);
     } else {
-      updatePage1DataInPlace(templatePage1, tpl, fieldValues, peopleList[0]);
+      applyExcelPersonToPage1PreservingLayout(templatePage1, tpl, fieldValues, peopleList[0]);
 
       if (includeAttachment) {
         if (!templatePage2) {
@@ -1116,7 +1198,7 @@ function unlockPageForFreeEditing(pageEl) {
   if (!pageEl || pageEl.classList.contains('is-unlocked-free')) return;
   const pType = pageEl.getAttribute('data-page-type');
   const cfg = workingLayoutConfig;
-  const scale = Math.max(0.2, currentZoomScale || 1);
+  const scale = Math.max(0.2, (pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth)) || currentZoomScale || 1);
 
   if (pType === 'external' && pageEl.children.length >= 2) {
     const topWrap = pageEl.children[0];
@@ -1124,7 +1206,9 @@ function unlockPageForFreeEditing(pageEl) {
 
     const r0 = topWrap.getBoundingClientRect();
     const r1 = footerWrap.getBoundingClientRect();
-    const measuredGapPx = Math.max(20, Math.round((r1.top - r0.bottom) / scale));
+    const measuredGapPx = (r0.height > 10 && r1.top > r0.bottom)
+      ? Math.max(20, Math.round((r1.top - r0.bottom) / scale))
+      : Math.max(20, Math.round((cfg.footerTopPt || 20) * 1.333));
 
     const frag = document.createDocumentFragment();
 
@@ -1369,6 +1453,7 @@ function unlockPageForFreeEditing(pageEl) {
     if (tbl) {
       const clonedTbl = tbl.cloneNode(true);
       clonedTbl.setAttribute('data-slot', 'attTable_0');
+      clonedTbl.style.tableLayout = 'fixed';
       frag.appendChild(clonedTbl);
     }
 
@@ -1690,7 +1775,7 @@ function addBlankA4Page() {
 }
 
 // ==========================================
-// 3.2 เต็มแนวภาษาไทยแท้จริง (Word Thai Distributed) + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า
+// 3.2 เต็มแนวภาษาไทยแท้จริง + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า
 // ==========================================
 
 function unwrapJustifySpans(blk) {
@@ -2293,6 +2378,7 @@ function tableAdjustColumnWidth(deltaPct) {
   }
   const nextPct = Math.max(4, Math.min(85, Math.round(curPct + deltaPct)));
   headerCell.style.width = `${nextPct}%`;
+  table.style.tableLayout = 'fixed';
   markManualLayoutDirty();
 }
 
@@ -2343,7 +2429,7 @@ function insertNewEditableTable() {
   if (!isWordEditMode) return;
   const cfg = workingLayoutConfig;
   const tableHtml = `
-    <table style="width:100%; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
+    <table style="width:100%; table-layout:fixed; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
       <thead>
         <tr>
           <th style="border:1px solid #000000; padding:5pt; width:10%; text-align:center; font-weight:bold; color:#000000;">ที่</th>
@@ -2526,7 +2612,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       ${attCols.map((col) => {
         const align = col.align || (col.key === '__index' || col.key === 'studentCode' ? 'center' : 'left');
         const val = getAttachmentCellDisplayValue(p, col.key, idx);
-        return `<td style="border:1px solid #000000; padding:4pt 6pt; text-align:${align}; color:#000000;">${escapeHtml(val)}</td>`;
+        return `<td style="border:1px solid #000000; padding:4pt 6pt; text-align:${align}; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000; word-wrap:break-word;">${escapeHtml(val)}</td>`;
       }).join('')}
     </tr>`).join('');
 
@@ -2537,7 +2623,7 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
       <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(title)}</div>
     </div>
 
-    <table style="width:100%; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
+    <table style="width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
       <thead>
         <tr>${headersHtml}</tr>
       </thead>
@@ -2971,7 +3057,7 @@ function renderDynamicFields() {
       if (isManualLayoutActive || isWordEditMode) {
         document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p, idx) => {
           const person = printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0];
-          updatePage1DataInPlace(p, tpl, fieldValues, person);
+          updatePage1DataFromSidebar(p, tpl, fieldValues, person);
         });
       } else {
         renderFreshPreviewFromTemplate();
@@ -3773,7 +3859,7 @@ function bindAllEvents() {
     if (isManualLayoutActive || isWordEditMode) {
       document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p, idx) => {
         const person = printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0];
-        updatePage1DataInPlace(p, tpl, fieldValues, person);
+        updatePage1DataFromSidebar(p, tpl, fieldValues, person);
       });
     } else {
       renderFreshPreviewFromTemplate();
@@ -3976,11 +4062,18 @@ function bindAllEvents() {
           alert('ไม่พบรูปแบบเอกสารที่รองรับในไฟล์ .json นี้');
           return;
         }
+        const savedMap = getSavedPagesMap();
         imported.forEach((nt) => {
+          if (nt.savedFormHtml) {
+            savedMap[nt.id] = { html: nt.savedFormHtml, savedAt: formatNowTime() };
+          } else {
+            delete savedMap[nt.id];
+          }
           const idx = templates.findIndex((t) => t.id === nt.id);
           if (idx >= 0) templates[idx] = nt;
           else templates.push(nt);
         });
+        localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(savedMap));
         saveTemplates(true);
         renderTemplateDropdown();
         selectTemplate(imported[0].id);
