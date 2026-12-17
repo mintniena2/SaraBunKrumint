@@ -48,7 +48,7 @@
       margin: 0;
     }
 
-.a4-page {
+    .a4-page {
       width: 210mm;
       min-height: 297mm;
       background: #ffffff;
@@ -60,6 +60,7 @@
       margin: 0 auto 20px auto;
       box-shadow: 0 4px 18px rgba(15, 23, 42, 0.1);
       position: relative;
+      font-kerning: normal;
     }
 
     .a4-page.is-word-editing {
@@ -145,7 +146,7 @@
       display: inline-block;
       width: 14px;
       height: 14px;
-      border: 1.2px solid #111111;
+      border: 1.2px solid #000000;
       background: #ffffff;
       flex-shrink: 0;
       vertical-align: middle;
@@ -431,7 +432,7 @@
         </div>
 
         <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
-          <span>💡 <b>เคล็ดลับตอนสั่งพิมพ์:</b> ในหน้าต่าง Print กด <b>More settings &rarr; Margins</b> เลือกเป็น <b>Default</b> เพื่อล็อคขอบและช่องไฟให้ตรงกับหน้าจอ 100%</span>
+          <span>💡 <b>เคล็ดลับตอนสั่งพิมพ์:</b> ในหน้าต่าง Print กด <b>More settings &rarr; Margins</b> เลือก <b>Default</b> (และปรับ Quality เป็น High บนเครื่องอิงค์เจ็ทเพื่อให้หมึกดำสนิทคมชัด)</span>
         </div>
 
         <!-- Word Ribbon: จัดบรรทัด + เต็มแนวแท้จริง + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า + ปรับตาราง -->
