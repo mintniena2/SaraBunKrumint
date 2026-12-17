@@ -4,7 +4,7 @@
 // - โหมดหมึกดำสนิท (#000000) ทั้งตัวหนังสือและเส้นตาราง เพื่อความคมชัดสูงสุดเวลาปริ้น
 // - ปลดล็อคจัดอิสระทั้งหน้าอัตโนมัติ (ไม่มีล็อค) เมื่อกด "💾 บันทึกฟอร์ม (ล็อค)" ค่อยล็อคฟอร์ม
 // - ปุ่ม "📥 นำเข้าข้อมูลลงฟอร์ม" เติมรายชื่อ Excel ลงตาราง/จุดข้อมูลเดิมโดยฟอร์มที่ล็อคไว้ไม่ขยับ
-// - "เต็มแนว" และ "กระจายเต็มบรรทัด" คำนวณความกว้างภาษาไทยรายบรรทัด (ขอบขวาตรงเป๊ะ ไม่มีรูโหว่)
+// - ล็อคจุดตัดบรรทัดจากหน้าจอก่อนสั่งพิมพ์ทุกครั้ง (กันบรรทัดขยับเวลาสั่งพิมพ์/PDF)
 // ==========================================
 
 const STORAGE_KEY_TEMPLATES = 'sarabun_krumint_templates_v3';
@@ -222,6 +222,7 @@ let isLayoutPanelOpen = false;
 let currentZoomScale = 0.78;
 let lastActiveBlockEl = null;
 let lastActiveTableCellEl = null;
+let printFrozenSnapshots = null;
 
 function formatNowTime() {
   return new Date().toLocaleTimeString('th-TH', { hour12: false });
@@ -1713,7 +1714,10 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
   blk.style.textAlignLast = '';
   blk.style.whiteSpace = 'pre-wrap';
 
-  const scale = Math.max(0.2, currentZoomScale || 1);
+  const pageEl = blk.closest('.a4-page');
+  const scale = pageEl
+    ? Math.max(0.2, pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth))
+    : Math.max(0.2, currentZoomScale || 1);
   const cs = getComputedStyle(blk);
   const padL = parseFloat(cs.paddingLeft) || 0;
   const padR = parseFloat(cs.paddingRight) || 0;
@@ -1822,9 +1826,9 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
         const lineW = (Math.max(...rects.map((rt) => rt.right)) - Math.min(...rects.map((rt) => rt.left))) / scale;
         const targetW = (idx === 0) ? firstLineAvailPx : fullAvailPx;
         const extraPx = targetW - lineW - 1.25;
-        if (extraPx > 0.3 && gs.length > 1) {
+        if (Math.abs(extraPx) > 0.3 && gs.length > 1) {
           const perCharPx = extraPx / (gs.length - 1);
-          perCharPt = Math.min(20, Math.round((perCharPx * 0.75) * 1000) / 1000);
+          perCharPt = Math.max(-1.0, Math.min(20, Math.round((perCharPx * 0.75) * 1000) / 1000));
         }
       }
     }
@@ -1853,7 +1857,7 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
 
       const span = document.createElement('span');
       span.setAttribute('data-jline', '1');
-      if (spec.shouldJustify && spec.perCharPt > 0) {
+      if (spec.shouldJustify && spec.perCharPt !== 0) {
         span.style.letterSpacing = `${spec.perCharPt}pt`;
       }
       span.appendChild(frag);
@@ -2378,7 +2382,7 @@ function insertNewEditableTable() {
 }
 
 // ==========================================
-// 4. การแสดงผลกระดาษ A4 และส่งออก Word
+// 4. การแสดงผลกระดาษ A4, ล็อคบรรทัดก่อนพิมพ์ และส่งออก Word
 // ==========================================
 
 function renderGarudaHtml(sizeCm) {
@@ -2708,8 +2712,6 @@ async function exportToWordDoc() {
   URL.revokeObjectURL(url);
 }
 
-let printFrozenSnapshots = null;
-
 function freezeScreenLinesForPrint() {
   if (printFrozenSnapshots) return;
   const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
@@ -2881,6 +2883,39 @@ function printPdf() {
     unfreezeScreenLinesAfterPrint();
     if (wasEditing) updateWordEditStatusUI();
   }, 300);
+}
+
+function renderPreview(forceFresh = false, ignoreSaved = false) {
+  const tpl = getActiveTemplate();
+  if (!tpl) return;
+
+  const savedHtml = (!forceFresh && !ignoreSaved)
+    ? (tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html || '')
+    : '';
+
+  if (savedHtml) {
+    const root = document.getElementById('a4PreviewRoot');
+    root.innerHTML = savedHtml;
+    isManualLayoutActive = true;
+    const totalPages = root.querySelectorAll('.a4-page').length;
+    document.getElementById('previewMetaLabel').textContent =
+      `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
+    updateWordEditStatusUI();
+    return;
+  }
+
+  isManualLayoutActive = false;
+  renderFreshPreviewFromTemplate();
+
+  if (!forceFresh && tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0) {
+    const root = document.getElementById('a4PreviewRoot');
+    Object.keys(tpl.customLineStyles).forEach((slot) => {
+      const el = root.querySelector(`[data-slot="${slot}"]`);
+      if (el && tpl.customLineStyles[slot]) {
+        el.setAttribute('style', tpl.customLineStyles[slot]);
+      }
+    });
+  }
 }
 
 // ==========================================
