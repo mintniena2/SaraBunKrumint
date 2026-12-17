@@ -2708,6 +2708,165 @@ async function exportToWordDoc() {
   URL.revokeObjectURL(url);
 }
 
+let printFrozenSnapshots = null;
+
+function freezeScreenLinesForPrint() {
+  if (printFrozenSnapshots) return;
+  const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
+  if (pages.length === 0) return;
+
+  printFrozenSnapshots = pages.map((p) => p.innerHTML);
+
+  pages.forEach((pageEl) => {
+    const actualScale = Math.max(0.2, pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth));
+
+    pageEl.querySelectorAll('p, [data-free-block="1"]').forEach((blk) => {
+      if (blk.closest('table') || blk.querySelector('span[data-jline]') || blk.querySelector('span[data-print-line]')) {
+        return;
+      }
+      const txt = (blk.innerText || '').trim();
+      if (!txt) return;
+
+      const cs = getComputedStyle(blk);
+      const padL = parseFloat(cs.paddingLeft) || 0;
+      const padR = parseFloat(cs.paddingRight) || 0;
+      const indentPx = parseFloat(cs.textIndent) || 0;
+      const fullAvailPx = blk.clientWidth - padL - padR;
+      const firstLineAvailPx = fullAvailPx - indentPx;
+      const fontSizePx = parseFloat(cs.fontSize) || 21.3;
+      const lineJumpThreshold = Math.max(6, fontSizePx * 0.45 * actualScale);
+
+      const walker = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, null);
+      const textNodes = [];
+      let tn;
+      while ((tn = walker.nextNode())) {
+        if (tn.nodeValue && tn.nodeValue.length > 0) textNodes.push(tn);
+      }
+      if (textNodes.length === 0) return;
+
+      const seg = (typeof Intl !== 'undefined' && Intl.Segmenter)
+        ? new Intl.Segmenter('th', { granularity: 'grapheme' })
+        : null;
+      const graphemes = [];
+      textNodes.forEach((node) => {
+        const val = node.nodeValue;
+        if (seg) {
+          for (const part of seg.segment(val)) {
+            graphemes.push({ node, start: part.index, end: part.index + part.segment.length, text: part.segment });
+          }
+        } else {
+          let idx = 0;
+          for (const ch of val) {
+            graphemes.push({ node, start: idx, end: idx + ch.length, text: ch });
+            idx += ch.length;
+          }
+        }
+      });
+
+      const lines = [];
+      let curLine = { graphemes: [], hardBreakAfter: false };
+      let curTop = null;
+      const mr = document.createRange();
+
+      for (let i = 0; i < graphemes.length; i++) {
+        const g = graphemes[i];
+        if (g.text === '\n' || g.text === '\r') {
+          curLine.hardBreakAfter = true;
+          lines.push(curLine);
+          curLine = { graphemes: [], hardBreakAfter: false };
+          curTop = null;
+          continue;
+        }
+        mr.setStart(g.node, g.start);
+        mr.setEnd(g.node, g.end);
+        const rect = mr.getBoundingClientRect();
+        if (rect.height > 1 && rect.width > 0.1) {
+          if (curTop === null) curTop = rect.top;
+          else if ((rect.top - curTop) > lineJumpThreshold) {
+            lines.push(curLine);
+            curLine = { graphemes: [], hardBreakAfter: false };
+            curTop = rect.top;
+          }
+        }
+        curLine.graphemes.push(g);
+      }
+      if (curLine.graphemes.length > 0) lines.push(curLine);
+      if (lines.length <= 1) return;
+
+      const specs = lines.map((line, idx) => {
+        const gs = line.graphemes.slice();
+        if (idx > 0 && !lines[idx - 1].hardBreakAfter) {
+          while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[0].text)) gs.shift();
+        }
+        while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[gs.length - 1].text)) gs.pop();
+        const addBrAfter = (!line.hardBreakAfter && idx < lines.length - 1);
+        if (gs.length === 0) return { valid: false, addBrAfter };
+
+        const firstG = gs[0];
+        const lastG = gs[gs.length - 1];
+        let tightenPt = 0;
+        const lr = document.createRange();
+        lr.setStart(firstG.node, firstG.start);
+        lr.setEnd(lastG.node, lastG.end);
+        const rects = Array.from(lr.getClientRects()).filter((rt) => rt.width > 0.1 && rt.height > 1);
+        if (rects.length > 0 && gs.length > 1) {
+          const lineW = (Math.max(...rects.map((rt) => rt.right)) - Math.min(...rects.map((rt) => rt.left))) / actualScale;
+          const targetW = (idx === 0) ? firstLineAvailPx : fullAvailPx;
+          if (lineW > targetW - 1.5) {
+            const overPx = lineW - (targetW - 1.5);
+            tightenPt = Math.max(-0.5, Math.round((-(overPx / (gs.length - 1)) * 0.75) * 1000) / 1000);
+          }
+        }
+        return {
+          valid: true,
+          startNode: firstG.node,
+          startOffset: firstG.start,
+          endNode: lastG.node,
+          endOffset: lastG.end,
+          tightenPt,
+          addBrAfter
+        };
+      });
+
+      for (let i = specs.length - 1; i >= 0; i--) {
+        const sp = specs[i];
+        if (!sp.valid) continue;
+        try {
+          const r = document.createRange();
+          r.setStart(sp.startNode, sp.startOffset);
+          r.setEnd(sp.endNode, sp.endOffset);
+          const frag = r.extractContents();
+          const span = document.createElement('span');
+          span.setAttribute('data-print-line', '1');
+          span.style.whiteSpace = 'nowrap';
+          if (sp.tightenPt < 0) span.style.letterSpacing = `${sp.tightenPt}pt`;
+          span.appendChild(frag);
+          r.insertNode(span);
+          if (sp.addBrAfter) {
+            const br = document.createElement('br');
+            br.setAttribute('data-print-br', '1');
+            span.after(br);
+          }
+        } catch { /* ignore */ }
+      }
+    });
+  });
+}
+
+function unfreezeScreenLinesAfterPrint() {
+  if (!printFrozenSnapshots) return;
+  const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
+  pages.forEach((p, idx) => {
+    if (printFrozenSnapshots[idx] !== undefined) {
+      p.innerHTML = printFrozenSnapshots[idx];
+    }
+  });
+  printFrozenSnapshots = null;
+}
+
+window.addEventListener('beforeprint', freezeScreenLinesForPrint);
+window.addEventListener('afterprint', unfreezeScreenLinesAfterPrint);
+
 function printPdf() {
   const wasEditing = isWordEditMode;
   if (wasEditing) {
@@ -2716,43 +2875,12 @@ function printPdf() {
       p.removeAttribute('contenteditable');
     });
   }
+  freezeScreenLinesForPrint();
   window.print();
-  if (wasEditing) {
-    updateWordEditStatusUI();
-  }
-}
-
-function renderPreview(forceFresh = false, ignoreSaved = false) {
-  const tpl = getActiveTemplate();
-  if (!tpl) return;
-
-  const savedHtml = (!forceFresh && !ignoreSaved)
-    ? (tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html || '')
-    : '';
-
-  if (savedHtml) {
-    const root = document.getElementById('a4PreviewRoot');
-    root.innerHTML = savedHtml;
-    isManualLayoutActive = true;
-    const totalPages = root.querySelectorAll('.a4-page').length;
-    document.getElementById('previewMetaLabel').textContent =
-      `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
-    updateWordEditStatusUI();
-    return;
-  }
-
-  isManualLayoutActive = false;
-  renderFreshPreviewFromTemplate();
-
-  if (!forceFresh && tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0) {
-    const root = document.getElementById('a4PreviewRoot');
-    Object.keys(tpl.customLineStyles).forEach((slot) => {
-      const el = root.querySelector(`[data-slot="${slot}"]`);
-      if (el && tpl.customLineStyles[slot]) {
-        el.setAttribute('style', tpl.customLineStyles[slot]);
-      }
-    });
-  }
+  setTimeout(() => {
+    unfreezeScreenLinesAfterPrint();
+    if (wasEditing) updateWordEditStatusUI();
+  }, 300);
 }
 
 // ==========================================
