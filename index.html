@@ -203,7 +203,7 @@
 
       .a4-page {
         width: 210mm !important;
-        min-height: 295mm !important;
+        min-height: 285mm !important;
         height: auto !important;
         margin: 0 auto !important;
         color: #000000 !important;
@@ -215,7 +215,13 @@
         break-after: page;
         page-break-after: always;
         -webkit-font-smoothing: auto !important;
-        text-rendering: optimizeLegibility !important;
+        text-rendering: auto !important;
+        font-kerning: normal !important;
+      }
+
+      .a4-page span[data-jline],
+      .a4-page span[data-print-line] {
+        white-space: nowrap !important;
       }
 
       .a4-page *:not([data-doc-region="copyStamp"]):not([data-slot^="copyStamp"]) {
