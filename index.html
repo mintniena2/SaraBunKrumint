@@ -63,13 +63,44 @@
       font-kerning: normal;
     }
 
+    .a4-page-landscape,
+    .a4-page-envelope {
+      width: 297mm;
+      min-height: 210mm;
+      height: 210mm;
+      padding: 12mm 15mm;
+      overflow: hidden;
+    }
+
+    .envelope-sheet-grid {
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 8mm;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+    }
+
+    .envelope-box {
+      border: 1.5px solid #000000;
+      padding: 6mm 9mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
     .a4-page.is-word-editing {
       outline: 2px dashed #2563eb;
       outline-offset: 2px;
       cursor: text;
     }
 
-    .a4-page.is-unlocked-free {
+    .a4-page.is-unlocked-free:not(.a4-page-envelope) {
       display: block !important;
     }
 
@@ -168,7 +199,7 @@
 
     @media print {
       html, body {
-        width: 210mm !important;
+        width: auto !important;
         margin: 0 !important;
         padding: 0 !important;
         background: #ffffff !important;
@@ -188,7 +219,7 @@
 
       #previewContainer {
         display: block !important;
-        width: 210mm !important;
+        width: 100% !important;
         padding: 0 !important;
         margin: 0 !important;
         overflow: visible !important;
@@ -197,14 +228,11 @@
 
       #previewZoomWrap {
         transform: none !important;
-        width: 210mm !important;
+        width: auto !important;
         margin: 0 !important;
       }
 
       .a4-page {
-        width: 210mm !important;
-        min-height: 285mm !important;
-        height: auto !important;
         margin: 0 auto !important;
         color: #000000 !important;
         background: #ffffff !important;
@@ -217,6 +245,23 @@
         -webkit-font-smoothing: auto !important;
         text-rendering: auto !important;
         font-kerning: normal !important;
+      }
+
+      .a4-page:not(.a4-page-landscape):not(.a4-page-envelope) {
+        width: 210mm !important;
+        min-height: 285mm !important;
+        height: auto !important;
+        page: portraitPage;
+      }
+
+      .a4-page-landscape,
+      .a4-page-envelope {
+        width: 297mm !important;
+        min-height: 209mm !important;
+        height: 209mm !important;
+        max-height: 209mm !important;
+        overflow: hidden !important;
+        page: landscapePage;
       }
 
       .a4-page span[data-jline],
@@ -258,10 +303,13 @@
       .a4-page-external { padding: 2.5cm 2.0cm 2.0cm 3.0cm !important; }
       .a4-page-memo { padding: 1.8cm 2.0cm 2.0cm 3.0cm !important; }
       .a4-page-attachment { padding: 2.2cm 2.0cm 2.0cm 2.5cm !important; }
+      .a4-page-envelope, .a4-page-landscape { padding: 1.2cm 1.5cm 1.2cm 1.5cm !important; }
     }
     @media print {
       @page { size: 210mm 297mm; margin: 0mm; }
+      @page portraitPage { size: 210mm 297mm; margin: 0mm; }
       @page attachment { size: 210mm 297mm; margin: 0mm; }
+      @page landscapePage { size: 297mm 210mm; margin: 0mm; }
     }
   </style>
 </head>
@@ -322,14 +370,24 @@
 
   <div id="appShell" class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
     <aside class="no-print w-full lg:w-[410px] xl:w-[440px] shrink-0 bg-white border-r border-slate-200 overflow-y-auto p-4 space-y-4">
-      <section class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2">
+      <section class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
-          <label for="templateSelect" class="text-xs font-semibold text-slate-700">1. เลือกรูปแบบเอกสาร</label>
+          <label for="workGroupSelect" class="text-xs font-semibold text-slate-700">1. เลือกงาน / หมวดหมู่</label>
           <span id="formSaveStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
             ✅ ฟอร์มพร้อมใช้งาน
           </span>
         </div>
-        <select id="templateSelect" class="w-full text-sm font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></select>
+        <div class="flex items-center gap-1.5">
+          <select id="workGroupSelect" class="flex-1 text-sm font-bold text-blue-950 bg-white border border-blue-300 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></select>
+          <button id="sidebarAdminWorkBtn" type="button" class="hidden px-2.5 py-2 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg cursor-pointer whitespace-nowrap" title="เพิ่ม/จัดการงานและสร้างเอกสารในงาน">
+            + งาน/เอกสาร
+          </button>
+        </div>
+
+        <div class="space-y-1">
+          <label for="templateSelect" class="block text-[11px] font-semibold text-slate-600">รูปแบบเอกสารในงานนี้</label>
+          <select id="templateSelect" class="w-full text-sm font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></select>
+        </div>
       </section>
 
       <!-- ส่วนที่ 2: รายชื่อ Excel + ปุ่มนำเข้าข้อมูลลงฟอร์ม -->
@@ -363,26 +421,36 @@
         </button>
         <div id="dataApplyStatusText" class="text-[11px] text-center font-medium text-slate-600"></div>
 
-        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-1 border-t border-blue-100">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input type="radio" name="printMode" value="combined" checked />
-            <span>รวมทุกคนในชุดเดียว</span>
-          </label>
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input type="radio" name="printMode" value="individual" />
-            <span>แยกชุดละ 1 คน (ดึง เรียนใคร/เรื่อง ตามแถว)</span>
-          </label>
+        <div id="standardPrintOptions">
+          <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-1 border-t border-blue-100">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="printMode" value="combined" checked />
+              <span>รวมทุกคนในชุดเดียว</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="printMode" value="individual" />
+              <span>แยกชุดละ 1 คน (ดึง เรียนใคร/เรื่อง ตามแถว)</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-1.5 mt-1.5 border-t border-blue-100">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="includeAttachmentChk" type="checkbox" checked />
+              <span>แนบบัญชีรายชื่อหน้า 2</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="includeCopyStampChk" type="checkbox" />
+              <span>ประทับตรา "สำเนา" สีแดง</span>
+            </label>
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-1 border-t border-blue-100">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input id="includeAttachmentChk" type="checkbox" checked />
-            <span>แนบบัญชีรายชื่อหน้า 2</span>
+        <div id="envelopeOptionsRow" class="hidden pt-1.5 border-t border-blue-100 text-xs text-slate-700 space-y-1">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-blue-950">
+            <input id="dedupeSchoolChk" type="checkbox" checked />
+            <span>แยกช่องละ 1 ซอง 1 โรงเรียน (รวมโรงเรียนซ้ำเป็น 1 ซอง)</span>
           </label>
-          <label class="inline-flex items-center gap-1.5 cursor-pointer">
-            <input id="includeCopyStampChk" type="checkbox" />
-            <span>ประทับตรา "สำเนา" สีแดง</span>
-          </label>
+          <p class="text-[11px] text-slate-500">กระดาษแนวนอน A4 · แบ่งบน-ล่าง 2 ช่องเท่ากันพอดีทั้งหน้าจอและตอนพิมพ์</p>
         </div>
       </section>
 
@@ -390,7 +458,7 @@
       <section class="border border-slate-200 rounded-xl p-3 space-y-3">
         <div class="text-xs font-semibold text-slate-700">3. เนื้อหาและรายละเอียดในเอกสาร</div>
 
-        <div class="border border-blue-200 rounded-lg bg-blue-50/50 p-2.5 space-y-2">
+        <div id="bodyEditorWrap" class="border border-blue-200 rounded-lg bg-blue-50/50 p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-950 cursor-pointer">
               <input id="autoBodySyncChk" type="checkbox" checked />
@@ -432,16 +500,16 @@
           <div class="flex items-center gap-2 text-xs text-slate-600">
             <span id="previewMetaLabel" class="hidden sm:inline font-medium">ตัวอย่างกระดาษ A4</span>
             <label for="zoomRange" class="text-[11px]">ย่อ/ขยาย:</label>
-            <input id="zoomRange" type="range" min="0.45" max="1" step="0.05" value="0.78" />
-            <span id="zoomLabel" class="w-10 text-right font-mono">78%</span>
+            <input id="zoomRange" type="range" min="0.45" max="1" step="0.05" value="0.72" />
+            <span id="zoomLabel" class="w-10 text-right font-mono">72%</span>
           </div>
         </div>
 
         <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
-          <span>💡 <b>เคล็ดลับตอนสั่งพิมพ์:</b> ในหน้าต่าง Print กด <b>More settings &rarr; Margins</b> เลือก <b>Default</b> (และปรับ Quality เป็น High บนเครื่องอิงค์เจ็ทเพื่อให้หมึกดำสนิทคมชัด)</span>
+          <span>💡 <b>เคล็ดลับตอนสั่งพิมพ์:</b> ในหน้าต่าง Print กด <b>More settings &rarr; Margins</b> เลือก <b>Default</b> (สำหรับซองจดหมายแนวนอน ระบบจะปรับเป็นแนวนอนให้อัตโนมัติ)</span>
         </div>
 
-        <!-- Word Ribbon: จัดบรรทัด + เต็มแนวแท้จริง + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า + ปรับตาราง -->
+        <!-- Word Ribbon -->
         <div id="wordRibbon" class="hidden flex-col gap-1.5 pt-2 border-t border-slate-200 text-xs">
           <div class="flex flex-wrap items-center gap-1.5">
             <button id="wordBoldBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-bold cursor-pointer" title="ตัวหนา">B</button>
@@ -453,8 +521,8 @@
             <button id="wordAlignLeftBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ซ้าย</button>
             <button id="wordAlignCenterBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">กลาง</button>
             <button id="wordAlignRightBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">ขวา</button>
-            <button id="wordAlignJustifyBtn" type="button" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 rounded font-semibold cursor-pointer" title="จัดเต็มแนวภาษาไทย ขอบขวาตรงเป๊ะทุกบรรทัด (บรรทัดสุดท้ายชิดซ้าย)">เต็มแนว</button>
-            <button id="wordDistributeFullBtn" type="button" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-semibold cursor-pointer" title="กระจายข้อความให้เต็มบรรทัดซ้ายจรดขวาทุกบรรทัด (รวมบรรทัดเดียว)">กระจายเต็มบรรทัด</button>
+            <button id="wordAlignJustifyBtn" type="button" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 rounded font-semibold cursor-pointer" title="จัดเต็มแนวภาษาไทย ขอบขวาตรงเป๊ะทุกบรรทัด">เต็มแนว</button>
+            <button id="wordDistributeFullBtn" type="button" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-semibold cursor-pointer" title="กระจายข้อความให้เต็มบรรทัดซ้ายจรดขวา">กระจายเต็มบรรทัด</button>
 
             <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
@@ -474,21 +542,20 @@
 
             <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
-            <button id="wordInsertTabBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="แทรกช่องว่าง Tab (8 เคาะ)">+ Tab</button>
-            <button id="wordInsertLineBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="แทรกบรรทัดว่าง">+ บรรทัด</button>
+            <button id="wordInsertTabBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">+ Tab</button>
+            <button id="wordInsertLineBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">+ บรรทัด</button>
             <button id="wordAddBlankPageBtn" type="button" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded font-medium cursor-pointer">+ หน้า A4</button>
           </div>
 
-          <!-- แถบบีบอัด / ขยายตัวอักษร + ปรับอักษรเท่ากันทั้งหน้า -->
           <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
             <span class="text-[11px] font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">บีบอัดอักษร:</span>
-            <button id="wordCondenseBtn" type="button" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium cursor-pointer" title="บีบช่องไฟตัวอักษรลง -0.15pt เพื่อดึงคำที่ล้นบรรทัดขึ้นไป">🗜️ บีบอัด (-ช่องไฟ)</button>
-            <button id="wordExpandBtn" type="button" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 rounded font-medium cursor-pointer" title="คลายช่องไฟตัวอักษรให้ห่างขึ้น +0.15pt">↔️ คลายอัด (+ช่องไฟ)</button>
-            <button id="wordFontSmallerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer" title="ลดขนาดอักษรเฉพาะจุด/ย่อหน้านี้ -0.5pt">A-</button>
-            <button id="wordFontLargerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer" title="เพิ่มขนาดอักษรเฉพาะจุด/ย่อหน้านี้ +0.5pt">A+</button>
-            <button id="wordResetCharFormatBtn" type="button" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 rounded cursor-pointer" title="ล้างการบีบอัด/ขนาด/เต็มแนวของบรรทัดนี้กลับค่าปกติ">↺ ปกติ</button>
-            <button id="wordEqualizeFontBtn" type="button" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium cursor-pointer" title="ปรับขนาดและฟอนต์ตัวหนังสือให้เท่ากันทั้งหมดทั้งหน้า (เช่น บันทึกข้อความ 16pt เท่ากันทุกบรรทัด)">📏 อักษรเท่ากันทั้งหน้า</button>
-            <button id="wordJustifyAllBodyBtn" type="button" class="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded font-medium cursor-pointer" title="จัดเต็มแนวทุกย่อหน้าเนื้อหาในคลิกเดียว">✨ เต็มแนวทุกย่อหน้า</button>
+            <button id="wordCondenseBtn" type="button" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium cursor-pointer">🗜️ บีบอัด (-ช่องไฟ)</button>
+            <button id="wordExpandBtn" type="button" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 rounded font-medium cursor-pointer">↔️ คลายอัด (+ช่องไฟ)</button>
+            <button id="wordFontSmallerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer">A-</button>
+            <button id="wordFontLargerBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded font-semibold cursor-pointer">A+</button>
+            <button id="wordResetCharFormatBtn" type="button" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 rounded cursor-pointer">↺ ปกติ</button>
+            <button id="wordEqualizeFontBtn" type="button" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium cursor-pointer">📏 อักษรเท่ากันทั้งหน้า</button>
+            <button id="wordJustifyAllBodyBtn" type="button" class="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white rounded font-medium cursor-pointer">✨ เต็มแนวทุกย่อหน้า</button>
             <span id="wordCharStatus" class="text-[11px] font-mono text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded ml-1">ช่องไฟ: ปกติ</span>
           </div>
 
@@ -501,11 +568,11 @@
 
             <span class="h-4 w-px bg-slate-300 mx-0.5"></span>
 
-            <button id="wordTblColWiderBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded cursor-pointer" title="เพิ่มความกว้างคอลัมน์นี้ +3%">↔️+ กว้าง</button>
-            <button id="wordTblColNarrowerBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded cursor-pointer" title="ลดความกว้างคอลัมน์นี้ -3%">↔️- แคบ</button>
-            <button id="wordTblPadMoreBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="เพิ่มช่องว่างในช่องตารางให้โปร่งขึ้น">⇕+ โปร่ง</button>
-            <button id="wordTblPadLessBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="ลดช่องว่างในช่องตารางให้กระชับลง">⇕- กระชับ</button>
-            <button id="wordTblToggleBorderBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer" title="เปิด/ปิดเส้นขอบตาราง">🔲 เส้นขอบ</button>
+            <button id="wordTblColWiderBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded cursor-pointer">↔️+ กว้าง</button>
+            <button id="wordTblColNarrowerBtn" type="button" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 rounded cursor-pointer">↔️- แคบ</button>
+            <button id="wordTblPadMoreBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">⇕+ โปร่ง</button>
+            <button id="wordTblPadLessBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">⇕- กระชับ</button>
+            <button id="wordTblToggleBorderBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">🔲 เส้นขอบ</button>
             <button id="wordInsertTableBtn" type="button" class="px-2 py-1 bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-900 rounded font-medium cursor-pointer ml-auto">+ แทรกตารางใหม่</button>
           </div>
         </div>
@@ -592,7 +659,7 @@
       </div>
 
       <div class="p-4 lg:p-6 flex-1">
-        <div id="previewZoomWrap" style="transform-origin: top center;">
+        <div id="previewZoomWrap" style="transform-origin: top center; min-width: fit-content; margin: 0 auto;">
           <div id="a4PreviewRoot"></div>
         </div>
       </div>
@@ -685,13 +752,13 @@
     </div>
   </div>
 
-  <!-- Modal 3: จัดการและนำเข้าแบบฟอร์ม (.json) -->
+  <!-- Modal 3: จัดการและนำเข้าแบบฟอร์ม (.json) และสร้างแบบฟอร์มใหม่เข้างานต่างๆ -->
   <div id="manageModal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h2 class="text-sm font-bold text-slate-900">จัดการและนำเข้าแบบฟอร์ม (.json)</h2>
-          <p class="text-xs text-slate-500">นำเข้า/ส่งออกไฟล์ .json หรือสร้างแบบฟอร์มใหม่เพิ่มในระบบได้</p>
+          <h2 class="text-sm font-bold text-slate-900">จัดการแบบฟอร์ม (.json) และสร้างเอกสารใหม่ตามหัวข้องาน</h2>
+          <p class="text-xs text-slate-500">นำเข้า/ส่งออกไฟล์ .json ย้ายเอกสารข้ามงาน หรือสร้างแบบฟอร์มใหม่เพิ่มในงานต่างๆ ได้</p>
         </div>
         <button id="closeManageModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">&times;</button>
       </div>
@@ -711,29 +778,37 @@
         </div>
 
         <div class="space-y-2">
-          <h3 class="font-semibold text-slate-800">แบบฟอร์มที่มีในระบบ</h3>
+          <h3 class="font-semibold text-slate-800">แบบฟอร์มที่มีในระบบ (สามารถเปลี่ยนกลุ่มงานได้)</h3>
           <div id="manageTemplatesList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden"></div>
         </div>
 
         <div class="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50">
-          <h3 class="font-semibold text-slate-800">สร้างแบบฟอร์มใหม่เพิ่มเอง</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+          <h3 class="font-semibold text-slate-800">+ สร้างแบบฟอร์มใหม่เพิ่มเอง</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
               <label class="block text-slate-600 mb-1">ชื่อแบบฟอร์ม *</label>
               <input id="newTplName" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="เช่น บันทึกข้อความขออนุมัติโครงการ" />
             </div>
             <div>
+              <label class="block text-slate-600 mb-1">อยู่ในงาน / หมวดหมู่</label>
+              <select id="newTplWorkGroup" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white"></select>
+            </div>
+            <div>
               <label class="block text-slate-600 mb-1">ประเภทกระดาษ</label>
               <select id="newTplCategory" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
-                <option value="external">หนังสือภายนอก (ครุฑ 3 ซม.)</option>
-                <option value="memo">บันทึกข้อความ (ครุฑ 1.5 ซม.)</option>
+                <option value="external">หนังสือภายนอก (แนวตั้ง ครุฑ 3 ซม.)</option>
+                <option value="memo">บันทึกข้อความ (แนวตั้ง ครุฑ 1.5 ซม.)</option>
+                <option value="envelope-outbound">ซองจดหมายส่งออก (แนวนอน 2 ช่อง/หน้า)</option>
+                <option value="envelope-return">ซองจดหมายตอบกลับ (แนวนอน 2 ช่อง/หน้า)</option>
+                <option value="free-portrait">เอกสารจัดหน้าอิสระ (แนวตั้ง A4)</option>
+                <option value="free-landscape">เอกสารจัดหน้าอิสระ (แนวนอน A4)</option>
               </select>
             </div>
             <div class="sm:col-span-2">
               <label class="block text-slate-600 mb-1">เรื่องเริ่มต้น</label>
               <input id="newTplSubject" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="เช่น ขออนุมัติดำเนินการ..." />
             </div>
-            <div class="sm:col-span-2">
+            <div class="sm:col-span-3">
               <label class="block text-slate-600 mb-1">เนื้อหาเอกสาร (ใช้ตัวแปร {{ชื่อ}}, {{นามสกุล}}, {{เรียนใคร}}, {{เรื่อง}}, {{รหัส}}, {{วุฒิ}} ได้)</label>
               <textarea id="newTplBody" rows="4" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="ด้วย {{agencyName}} ขอนำส่งข้อมูลของ {{คำนำหน้า}}{{ชื่อ}} {{นามสกุล}} ..."></textarea>
             </div>
@@ -755,7 +830,7 @@
         <h3 class="text-sm font-bold text-slate-900">เข้าสู่โหมดผู้ดูแลระบบ (Admin)</h3>
         <button id="closeAdminLoginBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
       </div>
-      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อเพิ่ม/ลดปุ่ม ออกแบบหน้าเว็บ และตั้งค่าเชื่อมต่อ Google Sheets (รหัสเริ่มต้น: <code>admin1234</code>)</p>
+      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อจัดการงาน เพิ่มเอกสาร เพิ่ม/ลดปุ่ม และตั้งค่าเชื่อมต่อ Google Sheets (รหัสเริ่มต้น: <code>admin1234</code>)</p>
       <input id="adminPasswordInput" type="password" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/30" placeholder="รหัสผ่านแอดมิน" />
       <div class="flex justify-end gap-2 pt-1">
         <button id="cancelAdminLoginBtn" type="button" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg cursor-pointer">ยกเลิก</button>
@@ -769,13 +844,52 @@
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
         <div>
-          <h2 class="text-sm font-bold">⚙️ ศูนย์ออกแบบเว็บไซต์และเชื่อมต่อ Google Sheets (Admin Designer)</h2>
-          <p class="text-[11px] text-slate-300">เพิ่ม/ลดปุ่มหน้าเว็บ · ปรับคอลัมน์ตารางตามเอกสาร · ซิงค์ข้ามเครื่องผ่าน Google Apps Script</p>
+          <h2 class="text-sm font-bold">⚙️ ศูนย์จัดการงาน ออกแบบเว็บไซต์ และเชื่อมต่อ Google Sheets (Admin Designer)</h2>
+          <p class="text-[11px] text-slate-300">สร้างหัวข้องานใหม่ · เพิ่ม/ย้ายเอกสารเข้างาน · เพิ่ม/ลดปุ่มหน้าเว็บ · ซิงค์ข้ามเครื่องผ่าน Google Apps Script</p>
         </div>
         <button id="closeAdminDesignerBtn" type="button" class="text-slate-300 hover:text-white text-xl font-bold px-2 cursor-pointer">&times;</button>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-6 text-xs">
+        <!-- ส่วนที่ 0: จัดการงาน / หัวข้อหมวดหมู่ -->
+        <section class="border border-blue-200 bg-blue-50/30 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-blue-950">0. จัดการหัวข้องาน / หมวดหมู่เอกสาร (เช่น งานคุณวุฒิ และงานอื่นๆ)</h3>
+              <p class="text-slate-600">สร้างงานหัวข้อใหม่ แล้วเพิ่มเอกสารและปรับหน้าในแต่ละงานแยกกันได้อย่างอิสระ</p>
+            </div>
+            <button id="openManageFromAdminBtn" type="button" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg cursor-pointer">
+              + สร้าง/จัดการแบบฟอร์มในงาน
+            </button>
+          </div>
+
+          <div id="adminWorkGroupsList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white"></div>
+
+          <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5">
+            <div class="font-semibold text-slate-700">+ เพิ่ม / แก้ไขหัวข้องาน</div>
+            <input id="editWorkGroupId" type="hidden" />
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+              <div>
+                <label class="block text-slate-600 mb-1">ไอคอน</label>
+                <input id="wgIconInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-center" value="📁" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-slate-600 mb-1">ชื่องาน / หมวดหมู่ *</label>
+                <input id="wgNameInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" placeholder="เช่น งานการศึกษาต่อเนื่อง" />
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-slate-600 mb-1">คำอธิบายงาน (ไม่บังคับ)</label>
+                <input id="wgDescInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5" placeholder="เช่น หนังสือขออนุมัติโครงการ, รายงานผล" />
+              </div>
+            </div>
+            <div class="flex justify-end gap-2">
+              <button id="resetWorkGroupFormBtn" type="button" class="px-3 py-1.5 border border-slate-300 rounded-lg bg-white cursor-pointer">ล้างช่อง</button>
+              <button id="saveWorkGroupBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg cursor-pointer">บันทึกหัวข้องาน</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ส่วนที่ 1: ปุ่มลัด -->
         <section class="border border-slate-200 rounded-xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-slate-800">1. จัดการปุ่มลัดบนหน้าเว็บ</h3>
           <div id="adminButtonsList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white"></div>
@@ -786,12 +900,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <div>
                 <label class="block text-slate-600 mb-1">ชื่อปุ่ม *</label>
-                <input id="btnLabelInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="เช่น 📋 บันทึกข้อความ" />
+                <input id="btnLabelInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="เช่น ✉️ ซองส่งออกวุฒิ" />
               </div>
               <div>
                 <label class="block text-slate-600 mb-1">การทำงานของปุ่ม</label>
                 <select id="btnActionTypeInput" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
                   <option value="select_template">เปิดแบบฟอร์มเอกสาร</option>
+                  <option value="select_workgroup">เลือกหมวดงาน</option>
                   <option value="open_excel">เปิดตาราง Excel เต็มจอ</option>
                   <option value="import_excel">นำเข้าไฟล์ Excel</option>
                   <option value="download_excel_tpl">โหลดแบบฟอร์ม Excel</option>
@@ -801,9 +916,10 @@
                 </select>
               </div>
               <div>
-                <label class="block text-slate-600 mb-1">ค่าเป้าหมาย (ID ฟอร์ม / URL)</label>
+                <label class="block text-slate-600 mb-1">ค่าเป้าหมาย (ID ฟอร์ม / งาน / URL)</label>
                 <input id="btnTargetInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" placeholder="รหัสฟอร์ม หรือ https://..." />
                 <select id="btnTargetTplSelect" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white mt-1"></select>
+                <select id="btnTargetWgSelect" class="hidden w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white mt-1"></select>
               </div>
               <div>
                 <label class="block text-slate-600 mb-1">สีปุ่ม</label>
