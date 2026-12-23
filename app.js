@@ -1,8 +1,8 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - แยกหมวดหมู่ "งาน" (Work Groups) เช่น "งานคุณวุฒิ" และแอดมินสร้างงาน/เพิ่มเอกสาร/ปรับหน้าในหัวข้ออื่นๆ ได้
-// - เพิ่มแบบฟอร์ม "จ่าหน้าซองจดหมายส่งออกตรวจสอบวุฒิ" และ "จ่าหน้าซองจดหมายตอบกลับตรวจสอบวุฒิ"
-//   ในกระดาษ A4 แนวนอน แบ่ง 2 ช่องเท่ากัน (ช่องละ 1 ซอง 1 โรงเรียน) ทั้งตัวอย่างและตอนพิมพ์/โหลด Word
+// - แยกหมวดหมู่ "งาน" + จ่าหน้าซองจดหมาย (แนวนอน 2 ช่อง/หน้า) + ปลดล็อคซองจดหมายขยับขึ้น-ลง-ซ้าย-ขวาอิสระ
+// - Admin ตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม + ปุ่มจิ้มวางตัวแปร {{...}} ตรงไหนบนกระดาษก็ได้
+// - ปุ่มบันทึกฟอร์มเดียว (💾 บันทึกฟอร์ม) + ปุ่มนำเข้าข้อมูลลงฟอร์ม (📥) โดยฟอร์มที่ล็อคไว้ไม่ขยับ
 // - ซิงค์กับ Google Sheets (Apps Script) อัตโนมัติทุกเครื่อง
 // ==========================================
 
@@ -11,9 +11,9 @@ const STORAGE_KEY_SITE = 'sarabun_krumint_site_config_v3';
 const STORAGE_KEY_PEOPLE = 'sarabun_krumint_people_v1';
 const STORAGE_KEY_SAVED_PAGES = 'sarabun_krumint_saved_pages_v1';
 const STORAGE_KEY_APPS_SCRIPT_URL = 'sarabun_krumint_apps_script_url_v1';
+const STORAGE_KEY_EXCEL_HEADERS = 'sarabun_krumint_excel_headers_v1';
 const GARUDA_SRC = './garuda.png';
 
-// Web App URL จาก Google Apps Script (ซิงค์อัตโนมัติทุกเครื่อง)
 const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwYyDF0mzJbW_X2S02RhQcLuGkG8b-Bar727bA2vltM5QlsYhcHpbrCn7zk_q1auh12/exec';
 
 const DEFAULT_WORK_GROUPS = [
@@ -88,21 +88,10 @@ const DEFAULT_TEMPLATES = [
     signOffPhrase: 'ขอแสดงความนับถือ',
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     customLineStyles: {},
+    excelColumnMap: {},
+    slotBindings: {},
     savedFormHtml: '',
-    tableColumns: [
-      { key: 'prefix', label: 'คำนำหน้า' },
-      { key: 'firstName', label: 'ชื่อ' },
-      { key: 'lastName', label: 'นามสกุล' },
-      { key: 'recipient', label: 'เรียนใคร' },
-      { key: 'subject', label: 'เรื่อง' },
-      { key: 'studentCode', label: 'รหัส' },
-      { key: 'qualification', label: 'วุฒิ' },
-      { key: 'graduationYear', label: 'ปีจบ' },
-      { key: 'previousSchool', label: 'สถานศึกษาเดิม' },
-      { key: 'schoolAddress', label: 'ที่อยู่สถานศึกษา' },
-      { key: 'schoolPhone', label: 'เบอร์โทรสถานศึกษา' },
-      { key: 'note', label: 'หมายเหตุ' }
-    ],
+    tableColumns: MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
     attachmentColumns: DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c)),
     fields: [
       { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' },
@@ -139,6 +128,8 @@ const DEFAULT_TEMPLATES = [
     signOffPhrase: '',
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     customLineStyles: {},
+    excelColumnMap: {},
+    slotBindings: {},
     savedFormHtml: '',
     tableColumns: [
       { key: 'prefix', label: 'คำนำหน้า' },
@@ -177,14 +168,11 @@ const DEFAULT_TEMPLATES = [
     includeCopyStampDefault: false,
     includeAttachmentList: false,
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG, {
-      fontSizePt: 15,
-      lineHeight: 1.24,
-      marginTopCm: 1.2,
-      marginRightCm: 1.5,
-      marginBottomCm: 1.2,
-      marginLeftCm: 1.5
+      fontSizePt: 15, lineHeight: 1.24, marginTopCm: 1.2, marginRightCm: 1.5, marginBottomCm: 1.2, marginLeftCm: 1.5
     }),
     customLineStyles: {},
+    excelColumnMap: {},
+    slotBindings: {},
     savedFormHtml: '',
     tableColumns: [
       { key: 'recipient', label: 'เรียนใคร' },
@@ -221,14 +209,11 @@ const DEFAULT_TEMPLATES = [
     includeCopyStampDefault: false,
     includeAttachmentList: false,
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG, {
-      fontSizePt: 15,
-      lineHeight: 1.24,
-      marginTopCm: 1.2,
-      marginRightCm: 1.5,
-      marginBottomCm: 1.2,
-      marginLeftCm: 1.5
+      fontSizePt: 15, lineHeight: 1.24, marginTopCm: 1.2, marginRightCm: 1.5, marginBottomCm: 1.2, marginLeftCm: 1.5
     }),
     customLineStyles: {},
+    excelColumnMap: {},
+    slotBindings: {},
     savedFormHtml: '',
     tableColumns: [
       { key: 'recipient', label: 'เรียนใคร' },
@@ -263,56 +248,21 @@ const DEFAULT_SITE_CONFIG = {
   adminPassword: 'admin1234',
   workGroups: JSON.parse(JSON.stringify(DEFAULT_WORK_GROUPS)),
   buttons: [
-    {
-      id: 'btn_verify_doc',
-      label: '📄 หนังสือตรวจสอบวุฒิ',
-      actionType: 'select_template',
-      targetValue: 'external-verify-letter',
-      color: 'blue',
-      visible: true
-    },
-    {
-      id: 'btn_memo_doc',
-      label: '📝 บันทึกข้อความ',
-      actionType: 'select_template',
-      targetValue: 'memo-general-person',
-      color: 'violet',
-      visible: true
-    },
-    {
-      id: 'btn_env_out',
-      label: '✉️ ซองส่งออกวุฒิ',
-      actionType: 'select_template',
-      targetValue: 'envelope-outbound-verify',
-      color: 'amber',
-      visible: true
-    },
-    {
-      id: 'btn_env_ret',
-      label: '📩 ซองตอบกลับวุฒิ',
-      actionType: 'select_template',
-      targetValue: 'envelope-return-verify',
-      color: 'slate',
-      visible: true
-    },
-    {
-      id: 'btn_open_excel',
-      label: '📊 กรอกตารางรายชื่อ',
-      actionType: 'open_excel',
-      targetValue: '',
-      color: 'emerald',
-      visible: true
-    }
+    { id: 'btn_verify_doc', label: '📄 หนังสือตรวจสอบวุฒิ', actionType: 'select_template', targetValue: 'external-verify-letter', color: 'blue', visible: true },
+    { id: 'btn_memo_doc', label: '📝 บันทึกข้อความ', actionType: 'select_template', targetValue: 'memo-general-person', color: 'violet', visible: true },
+    { id: 'btn_env_out', label: '✉️ ซองส่งออกวุฒิ', actionType: 'select_template', targetValue: 'envelope-outbound-verify', color: 'amber', visible: true },
+    { id: 'btn_env_ret', label: '📩 ซองตอบกลับวุฒิ', actionType: 'select_template', targetValue: 'envelope-return-verify', color: 'slate', visible: true },
+    { id: 'btn_open_excel', label: '📊 กรอกตารางรายชื่อ', actionType: 'open_excel', targetValue: '', color: 'emerald', visible: true }
   ]
 };
 
-// State หลัก
 let templates = [];
 let siteConfig = JSON.parse(JSON.stringify(DEFAULT_SITE_CONFIG));
 let activeWorkGroupId = 'work-qualification';
 let activeTemplateId = 'external-verify-letter';
 let fieldValues = {};
 let workingLayoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG);
+let lastExcelHeaders = [];
 
 let peopleList = [
   {
@@ -328,7 +278,8 @@ let peopleList = [
     schoolAddress: 'เลขที่ 850 ถนนรามอินทรา กม.12 แขวงคันนายาว\nเขตคันนายาว กรุงเทพฯ 10230',
     schoolPhone: '02-517-3999',
     note: '',
-    customData: {}
+    customData: {},
+    rawRow: {}
   },
   {
     prefix: 'นาย',
@@ -343,14 +294,14 @@ let peopleList = [
     schoolAddress: 'ตำบลบางพูน อำเภอเมืองปทุมธานี\nจังหวัดปทุมธานี 12000',
     schoolPhone: '02-5670784',
     note: '',
-    customData: {}
+    customData: {},
+    rawRow: {}
   }
 ];
 
 let draftPeopleList = [];
 let excelModalOpen = false;
 let excelHasUnsavedChanges = false;
-
 let printMode = 'combined';
 let includeAttachment = true;
 let includeCopyStamp = false;
@@ -358,7 +309,6 @@ let dedupeSchoolsForEnvelope = true;
 let autoBodySync = true;
 let customBodyText = '';
 let isAdminMode = false;
-
 let isWordEditMode = true;
 let isManualLayoutActive = false;
 let isLayoutPanelOpen = false;
@@ -366,13 +316,14 @@ let currentZoomScale = 0.72;
 let lastActiveBlockEl = null;
 let lastActiveTableCellEl = null;
 let printFrozenSnapshots = null;
+let lastFocusedMapperInput = null;
 
 function formatNowTime() {
   return new Date().toLocaleTimeString('th-TH', { hour12: false });
 }
 
 // ==========================================
-// 1. การจัดการข้อมูล & Google Sheets Apps Script Sync
+// 1. การจัดการข้อมูล & Google Sheets Sync
 // ==========================================
 
 function getActiveAppsScriptUrl() {
@@ -382,9 +333,7 @@ function getActiveAppsScriptUrl() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_APPS_SCRIPT_URL);
     if (saved && saved.trim().startsWith('http')) return saved.trim();
-  } catch (e) {
-    console.warn('read apps script url error:', e);
-  }
+  } catch { /* ignore */ }
   return '';
 }
 
@@ -393,15 +342,10 @@ function updateSyncBadge(state, customText) {
   const modalStatus = document.getElementById('cloudModalStatus');
   const refreshBtn = document.getElementById('syncRefreshBtn');
   const hasUrl = Boolean(getActiveAppsScriptUrl());
-
-  if (refreshBtn) {
-    if (hasUrl) refreshBtn.classList.remove('hidden');
-    else refreshBtn.classList.add('hidden');
-  }
+  if (refreshBtn) refreshBtn.classList.toggle('hidden', !hasUrl);
 
   let text = customText;
   let cls = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
-
   if (state === 'connected') {
     text = text || '🟢 ซิงค์ Google Sheets แล้ว';
     cls = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
@@ -414,11 +358,7 @@ function updateSyncBadge(state, customText) {
   } else {
     text = text || '🟡 โหมดเครื่องนี้ (Offline)';
   }
-
-  if (badge) {
-    badge.textContent = text;
-    badge.className = cls;
-  }
+  if (badge) { badge.textContent = text; badge.className = cls; }
   if (modalStatus) {
     modalStatus.textContent = hasUrl ? (state === 'error' ? '🔴 เชื่อมต่อชีตมีปัญหา' : '🟢 เชื่อมต่อชีตแล้ว') : '🟡 ยังไม่ได้ใส่ Web App URL';
   }
@@ -450,22 +390,13 @@ function mergeMissingSystemTemplates(list) {
 
 async function pullStateFromCloud(showNotice = false) {
   const url = getActiveAppsScriptUrl();
-  if (!url) {
-    updateSyncBadge('offline');
-    return false;
-  }
-
+  if (!url) { updateSyncBadge('offline'); return false; }
   updateSyncBadge('syncing', '⏳ กำลังดึงข้อมูลจากชีต...');
   try {
     const sep = url.includes('?') ? '&' : '?';
-    const res = await fetch(`${url}${sep}t=${Date.now()}`, {
-      method: 'GET',
-      cache: 'no-store'
-    });
+    const res = await fetch(`${url}${sep}t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
     const data = await res.json();
-    if (!data || !data.ok) {
-      throw new Error((data && data.error) || 'รูปแบบข้อมูลตอบกลับไม่ถูกต้อง');
-    }
+    if (!data || !data.ok) throw new Error((data && data.error) || 'รูปแบบข้อมูลตอบกลับไม่ถูกต้อง');
 
     if (!data.siteConfig && !data.templates) {
       await pushStateToCloud(false);
@@ -473,13 +404,11 @@ async function pullStateFromCloud(showNotice = false) {
       if (showNotice) alert('เชื่อมต่อสำเร็จ! อัปโหลดข้อมูลตั้งต้นขึ้น Google Sheets เรียบร้อยแล้ว');
       return true;
     }
-
     if (data.siteConfig && typeof data.siteConfig === 'object') {
       siteConfig = ensureSiteConfigDefaults(data.siteConfig);
       localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig));
       applySiteConfigToUI();
     }
-
     if (Array.isArray(data.templates) && data.templates.length > 0) {
       templates = mergeMissingSystemTemplates(data.templates);
       localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
@@ -490,7 +419,6 @@ async function pullStateFromCloud(showNotice = false) {
       selectTemplate(activeTpl.id);
       if (isAdminMode) renderAdminDesignerData();
     }
-
     updateSyncBadge('connected', '🟢 ซิงค์ Google Sheets แล้ว');
     if (showNotice) alert('ดึงข้อมูลล่าสุดจาก Google Sheets เรียบร้อยแล้ว');
     return true;
@@ -505,21 +433,15 @@ async function pullStateFromCloud(showNotice = false) {
 async function pushStateToCloud(showNotice = false) {
   const url = getActiveAppsScriptUrl();
   if (!url) return false;
-
   updateSyncBadge('syncing', '⏳ กำลังบันทึกขึ้นชีต...');
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        siteConfig,
-        templates
-      })
+      body: JSON.stringify({ siteConfig, templates })
     });
     const data = await res.json();
-    if (!data || !data.ok) {
-      throw new Error((data && data.error) || 'บันทึกไม่สำเร็จ');
-    }
+    if (!data || !data.ok) throw new Error((data && data.error) || 'บันทึกไม่สำเร็จ');
     updateSyncBadge('connected', '🟢 บันทึกขึ้นชีตแล้ว');
     if (showNotice) alert('บันทึกฟอร์มขึ้น Google Sheets เรียบร้อยแล้ว');
     return true;
@@ -533,12 +455,8 @@ async function pushStateToCloud(showNotice = false) {
 
 function ensureTemplateDefaults(tpl) {
   if (!tpl) return tpl;
-  if (!tpl.workGroupId) {
-    tpl.workGroupId = 'work-qualification';
-  }
-  if (!tpl.orientation) {
-    tpl.orientation = tpl.category === 'envelope' ? 'landscape' : 'portrait';
-  }
+  if (!tpl.workGroupId) tpl.workGroupId = 'work-qualification';
+  if (!tpl.orientation) tpl.orientation = tpl.category === 'envelope' ? 'landscape' : 'portrait';
   if (!Array.isArray(tpl.tableColumns) || tpl.tableColumns.length === 0) {
     tpl.tableColumns = MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label }));
   }
@@ -546,12 +464,10 @@ function ensureTemplateDefaults(tpl) {
     tpl.attachmentColumns = DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c));
   }
   tpl.layoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG, tpl.layoutConfig || {});
-  if (!tpl.customLineStyles || typeof tpl.customLineStyles !== 'object') {
-    tpl.customLineStyles = {};
-  }
-  if (typeof tpl.savedFormHtml !== 'string') {
-    tpl.savedFormHtml = '';
-  }
+  if (!tpl.customLineStyles || typeof tpl.customLineStyles !== 'object') tpl.customLineStyles = {};
+  if (!tpl.excelColumnMap || typeof tpl.excelColumnMap !== 'object') tpl.excelColumnMap = {};
+  if (!tpl.slotBindings || typeof tpl.slotBindings !== 'object') tpl.slotBindings = {};
+  if (typeof tpl.savedFormHtml !== 'string') tpl.savedFormHtml = '';
   return tpl;
 }
 
@@ -560,37 +476,25 @@ function getTemplateLayoutConfig(tpl) {
 }
 
 function getAttachmentColumns(tpl) {
-  if (tpl && Array.isArray(tpl.attachmentColumns) && tpl.attachmentColumns.length > 0) {
-    return tpl.attachmentColumns;
-  }
-  return DEFAULT_ATTACHMENT_COLUMNS;
+  return (tpl && Array.isArray(tpl.attachmentColumns) && tpl.attachmentColumns.length > 0)
+    ? tpl.attachmentColumns
+    : DEFAULT_ATTACHMENT_COLUMNS;
 }
 
 function loadLocalState() {
   try {
     const rawSite = localStorage.getItem(STORAGE_KEY_SITE);
-    if (rawSite) {
-      const parsedSite = JSON.parse(rawSite);
-      if (parsedSite && typeof parsedSite === 'object') {
-        siteConfig = ensureSiteConfigDefaults(parsedSite);
-      }
-    }
-  } catch (e) {
-    console.warn('loadSiteConfig error:', e);
-  }
+    if (rawSite) siteConfig = ensureSiteConfigDefaults(JSON.parse(rawSite));
+  } catch { /* ignore */ }
   siteConfig = ensureSiteConfigDefaults(siteConfig);
 
   try {
     const rawTpl = localStorage.getItem(STORAGE_KEY_TEMPLATES);
     if (rawTpl) {
       const parsed = JSON.parse(rawTpl);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        templates = mergeMissingSystemTemplates(parsed);
-      }
+      if (Array.isArray(parsed) && parsed.length > 0) templates = mergeMissingSystemTemplates(parsed);
     }
-  } catch (e) {
-    console.warn('loadTemplates error:', e);
-  }
+  } catch { /* ignore */ }
   if (templates.length === 0) {
     templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)).map(ensureTemplateDefaults);
     localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
@@ -600,38 +504,34 @@ function loadLocalState() {
     const rawPeople = localStorage.getItem(STORAGE_KEY_PEOPLE);
     if (rawPeople) {
       const parsedPeople = JSON.parse(rawPeople);
-      if (Array.isArray(parsedPeople) && parsedPeople.length > 0) {
-        peopleList = parsedPeople;
-      }
+      if (Array.isArray(parsedPeople) && parsedPeople.length > 0) peopleList = parsedPeople;
     }
-  } catch (e) {
-    console.warn('loadPeople error:', e);
-  }
+  } catch { /* ignore */ }
+
+  try {
+    const rawHdrs = localStorage.getItem(STORAGE_KEY_EXCEL_HEADERS);
+    if (rawHdrs) {
+      const parsedHdrs = JSON.parse(rawHdrs);
+      if (Array.isArray(parsedHdrs)) lastExcelHeaders = parsedHdrs;
+    }
+  } catch { /* ignore */ }
 }
 
 function savePeopleLocal() {
-  try {
-    localStorage.setItem(STORAGE_KEY_PEOPLE, JSON.stringify(peopleList));
-  } catch (e) {
-    console.warn('savePeopleLocal error:', e);
-  }
+  try { localStorage.setItem(STORAGE_KEY_PEOPLE, JSON.stringify(peopleList)); } catch { /* ignore */ }
+}
+
+function saveExcelHeadersLocal() {
+  try { localStorage.setItem(STORAGE_KEY_EXCEL_HEADERS, JSON.stringify(lastExcelHeaders)); } catch { /* ignore */ }
 }
 
 function saveTemplates(syncCloud = true) {
-  try {
-    localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates));
-  } catch (e) {
-    console.warn('saveTemplates error:', e);
-  }
+  try { localStorage.setItem(STORAGE_KEY_TEMPLATES, JSON.stringify(templates)); } catch { /* ignore */ }
   if (syncCloud) pushStateToCloud(false);
 }
 
 function saveSiteConfig(syncCloud = true) {
-  try {
-    localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig));
-  } catch (e) {
-    console.warn('saveSiteConfig error:', e);
-  }
+  try { localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(siteConfig)); } catch { /* ignore */ }
   applySiteConfigToUI();
   renderWorkGroupDropdowns();
   if (syncCloud) pushStateToCloud(false);
@@ -701,19 +601,15 @@ async function saveUnifiedForm() {
   if (!tpl) return;
 
   (tpl.fields || []).forEach((f) => {
-    if (f.key in fieldValues) {
-      f.defaultValue = fieldValues[f.key];
-    }
+    if (f.key in fieldValues) f.defaultValue = fieldValues[f.key];
   });
   if (!autoBodySync && customBodyText.trim()) {
     tpl.bodyParagraphs = customBodyText.split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
   }
   tpl.includeAttachmentList = includeAttachment;
   tpl.includeCopyStampDefault = includeCopyStamp;
-
   readLayoutPanelInputs();
   tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
-
   captureCustomLineStylesFromDom(tpl);
 
   const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
@@ -740,11 +636,7 @@ async function saveUnifiedForm() {
   const map = getSavedPagesMap();
   const timeStr = formatNowTime();
   map[tpl.id] = { html: cleanHtml, savedAt: timeStr };
-  try {
-    localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(map));
-  } catch (e) {
-    console.warn('saveManualSnapshot error:', e);
-  }
+  try { localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(map)); } catch { /* ignore */ }
 
   saveTemplates(false);
   updateWordEditStatusUI();
@@ -759,8 +651,18 @@ async function saveUnifiedForm() {
 }
 
 // ==========================================
-// 1.6 ปุ่มที่ 2: 📥 นำเข้าข้อมูลลงฟอร์ม (คงรูปฟอร์มที่ล็อคไว้ 100%)
+// 1.6 นำเข้าข้อมูลลงฟอร์ม + รองรับตัวแปรชิป + ซองจดหมาย
 // ==========================================
+
+function applyBoundChipsInElement(containerEl, eff, person, tpl) {
+  if (!containerEl) return;
+  containerEl.querySelectorAll('[data-bind-tpl]').forEach((chip) => {
+    const rawTpl = chip.getAttribute('data-bind-tpl');
+    if (!rawTpl) return;
+    const val = resolveTokens(rawTpl, eff, person, tpl);
+    chip.innerHTML = val ? escapeHtml(val) : '';
+  });
+}
 
 function getEnvelopeSchoolsList() {
   const baseRows = peopleList.length > 0 ? peopleList : [createEmptyRow()];
@@ -768,7 +670,7 @@ function getEnvelopeSchoolsList() {
 
   const map = new Map();
   baseRows.forEach((p, idx) => {
-    const keyRaw = (p.previousSchool || p.recipient || `row_${idx}`).trim().replace(/\s+/g, ' ');
+    const keyRaw = (p.previousSchool || p.recipient || p.schoolAddress || `row_${idx}`).trim().replace(/\s+/g, ' ');
     const key = keyRaw || `row_${idx}`;
     if (!map.has(key)) {
       map.set(key, Object.assign({}, p));
@@ -778,63 +680,111 @@ function getEnvelopeSchoolsList() {
       if (!existing.previousSchool && p.previousSchool) existing.previousSchool = p.previousSchool;
       if (!existing.schoolAddress && p.schoolAddress) existing.schoolAddress = p.schoolAddress;
       if (!existing.schoolPhone && p.schoolPhone) existing.schoolPhone = p.schoolPhone;
+      if (p.rawRow && existing.rawRow) {
+        Object.keys(p.rawRow).forEach((k) => {
+          if (!existing.rawRow[k] && p.rawRow[k]) existing.rawRow[k] = p.rawRow[k];
+        });
+      }
     }
   });
   return Array.from(map.values());
 }
 
+function getEnvelopeSlotDefaults(tpl) {
+  if (tpl && tpl.envelopeMode === 'return') {
+    return {
+      senderName: '{{previousSchool}}',
+      senderAddress: '{{schoolAddress}}',
+      senderPhone: '{{schoolPhone}}',
+      permitBoxText: '{{permitBoxText}}',
+      recTitle: '{{returnRecipient}}',
+      recSchool: '{{returnAgencyName}}',
+      recAddress: '{{returnAddress}}',
+      recPhone: '{{returnPhone}}'
+    };
+  }
+  return {
+    senderName: '{{senderName}}',
+    senderAddress: '{{senderAddress}}',
+    permitBoxText: '{{permitBoxText}}',
+    recTitle: '{{recipient}}',
+    recSchool: '{{previousSchool}}',
+    recAddress: '{{schoolAddress}}',
+    recPhone: '{{schoolPhone}}'
+  };
+}
+
+function resolveEnvelopeSlotValues(tpl, vals, schoolRow) {
+  const eff = getEffectiveValuesForPerson(vals, schoolRow);
+  const defs = getEnvelopeSlotDefaults(tpl);
+  const sb = (tpl && tpl.slotBindings) || {};
+
+  const evalSlot = (role) => {
+    const formula = (sb[role] !== undefined && sb[role] !== null) ? String(sb[role]) : (defs[role] || '');
+    return resolveTokens(formula, eff, schoolRow, tpl).trim();
+  };
+
+  let sName = evalSlot('senderName');
+  let sAddr = evalSlot('senderAddress');
+  if (tpl.envelopeMode === 'return' && (!sb.senderAddress)) {
+    const sPhone = resolveTokens(defs.senderPhone || '', eff, schoolRow, tpl).trim();
+    sAddr = [sAddr, sPhone ? `โทร. ${sPhone}` : ''].filter(Boolean).join('\n');
+  }
+
+  let rTitle = evalSlot('recTitle');
+  let rSchool = evalSlot('recSchool');
+
+  // ถ้าไม่ได้ตั้งสูตรเอง และ "เรียน" ว่างแต่มีชื่อโรงเรียน -> เติม "ผู้อำนวยการ + ชื่อโรงเรียน" ให้โดยอัตโนมัติ!
+  if (!sb.recTitle && !rTitle && rSchool) {
+    rTitle = rSchool.startsWith('ผู้อำนวยการ') ? rSchool : `ผู้อำนวยการ${rSchool}`;
+    if (!sb.recSchool) rSchool = '';
+  }
+  // ถ้าไม่ได้ตั้งสูตรเอง และ rTitle ลงท้ายด้วยชื่อโรงเรียนอยู่แล้ว ไม่ต้องซ้ำชื่อโรงเรียนบรรทัด 2
+  if (!sb.recSchool && rTitle && rSchool && rTitle.includes(rSchool)) {
+    rSchool = '';
+  }
+
+  return {
+    eff,
+    sName,
+    sAddr,
+    permitText: evalSlot('permitBoxText'),
+    rTitle,
+    rSchool,
+    rAddr: evalSlot('recAddress'),
+    rPhone: evalSlot('recPhone')
+  };
+}
+
 function populateEnvelopeBoxFromData(boxEl, tpl, vals, schoolRow) {
   if (!boxEl || !tpl) return;
-  const eff = getEffectiveValuesForPerson(vals, schoolRow);
-  const isReturn = tpl.envelopeMode === 'return';
+  const data = resolveEnvelopeSlotValues(tpl, vals, schoolRow);
 
   const setRoleHtml = (role, textVal) => {
     const el = boxEl.querySelector(`[data-env-role="${role}"]`);
     if (!el) return;
+    // ถ้าแอดมินวางชิปตัวแปรเองไว้ในบรรทัดนี้ ให้แทนที่เฉพาะชิป
+    if (el.querySelector('[data-bind-tpl]')) {
+      applyBoundChipsInElement(el, data.eff, schoolRow, tpl);
+      return;
+    }
     el.innerHTML = textVal ? escapeHtml(textVal) : '&nbsp;';
-    if (!textVal && (role === 'recPhone' || role === 'senderPhone')) {
+    if (!textVal && (role === 'recPhone' || role === 'senderPhone' || role === 'recSchool')) {
       el.style.display = 'none';
     } else {
       el.style.display = '';
     }
   };
 
-  if (isReturn) {
-    const sSchool = resolveTokens(eff.previousSchool || '', eff, schoolRow, tpl);
-    const sAddr = resolveTokens(eff.schoolAddress || '', eff, schoolRow, tpl);
-    const sPhone = resolveTokens(eff.schoolPhone || '', eff, schoolRow, tpl);
-    const permit = resolveTokens(eff.permitBoxText || '', eff, schoolRow, tpl);
+  setRoleHtml('senderName', data.sName);
+  setRoleHtml('senderAddress', data.sAddr);
+  setRoleHtml('permitBoxText', data.permitText);
+  setRoleHtml('recTitle', data.rTitle);
+  setRoleHtml('recSchool', data.rSchool);
+  setRoleHtml('recAddress', data.rAddr);
+  setRoleHtml('recPhone', data.rPhone);
 
-    const rRec = resolveTokens(eff.returnRecipient || '', eff, schoolRow, tpl);
-    const rAgency = resolveTokens(eff.returnAgencyName || '', eff, schoolRow, tpl);
-    const rAddr = resolveTokens(eff.returnAddress || '', eff, schoolRow, tpl);
-    const rPhone = resolveTokens(eff.returnPhone || '', eff, schoolRow, tpl);
-
-    setRoleHtml('senderName', sSchool);
-    setRoleHtml('senderAddress', [sAddr, sPhone ? `โทร. ${sPhone}` : ''].filter(Boolean).join('\n'));
-    setRoleHtml('permitBoxText', permit);
-    setRoleHtml('recTitle', rRec);
-    setRoleHtml('recSchool', rAgency);
-    setRoleHtml('recAddress', rAddr);
-    setRoleHtml('recPhone', rPhone);
-  } else {
-    const sName = resolveTokens(eff.senderName || '', eff, schoolRow, tpl);
-    const sAddr = resolveTokens(eff.senderAddress || '', eff, schoolRow, tpl);
-    const permit = resolveTokens(eff.permitBoxText || '', eff, schoolRow, tpl);
-
-    const rRec = resolveTokens(eff.recipient || '', eff, schoolRow, tpl);
-    const rSchool = resolveTokens(eff.previousSchool || '', eff, schoolRow, tpl);
-    const rAddr = resolveTokens(eff.schoolAddress || '', eff, schoolRow, tpl);
-    const rPhone = resolveTokens(eff.schoolPhone || '', eff, schoolRow, tpl);
-
-    setRoleHtml('senderName', sName);
-    setRoleHtml('senderAddress', sAddr);
-    setRoleHtml('permitBoxText', permit);
-    setRoleHtml('recTitle', rRec);
-    setRoleHtml('recSchool', rSchool);
-    setRoleHtml('recAddress', rAddr);
-    setRoleHtml('recPhone', rPhone);
-  }
+  applyBoundChipsInElement(boxEl, data.eff, schoolRow, tpl);
 }
 
 function resolveColumnKeyFromHeaderText(headerText, attCols, colIdx) {
@@ -903,6 +853,7 @@ function replaceTbodyRowsPreservingTableDesign(tableEl, rowsList, tpl) {
 
 function updatePrefixedSlotPreserveSpacing(slotEl, labelWord, newValue) {
   if (!slotEl || !newValue) return;
+  if (slotEl.querySelector('[data-bind-tpl]')) return;
   const curHtml = slotEl.innerHTML;
   const m = curHtml.match(new RegExp(`^((?:<[^>]+>)*${labelWord}(?:<[^>]+>|&nbsp;|\\s)*)`));
   const prefixHtml = m ? m[1] : `${labelWord}&nbsp;&nbsp;&nbsp;`;
@@ -912,30 +863,40 @@ function updatePrefixedSlotPreserveSpacing(slotEl, labelWord, newValue) {
 function applyExcelPersonToPage1PreservingLayout(pageEl, tpl, vals, person) {
   if (!pageEl || !tpl || !person) return;
   const eff = getEffectiveValuesForPerson(vals, person);
+  const sb = tpl.slotBindings || {};
 
-  if (person.subject && person.subject.trim()) {
+  // อัปเดตชิปตัวแปรที่แอดมินวางไว้เองบนหน้ากระดาษทุกจุด
+  applyBoundChipsInElement(pageEl, eff, person, tpl);
+
+  if (sb.subject) {
+    const sVal = resolveTokens(sb.subject, eff, person, tpl);
+    const subjSlot = pageEl.querySelector('[data-slot="subject_0"]');
+    if (subjSlot && !subjSlot.querySelector('[data-bind-tpl]')) updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', sVal);
+  } else if (person.subject && person.subject.trim()) {
     const subjectVal = resolveTokens(person.subject.trim(), eff, person, tpl);
     const subjSlot = pageEl.querySelector('[data-slot="subject_0"]');
-    if (subjSlot) {
-      updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', subjectVal);
-    } else {
+    if (subjSlot) updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', subjectVal);
+    else {
       const subjReg = pageEl.querySelector('[data-doc-region="subject"]');
       if (subjReg) subjReg.innerHTML = tpl.category === 'memo' ? `<b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subjectVal)}` : escapeHtml(subjectVal);
     }
   }
 
-  if (person.recipient && person.recipient.trim()) {
+  if (sb.recipient) {
+    const rVal = resolveTokens(sb.recipient, eff, person, tpl);
+    const recSlot = pageEl.querySelector('[data-slot="recipient_0"]');
+    if (recSlot && !recSlot.querySelector('[data-bind-tpl]')) updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', rVal);
+  } else if (person.recipient && person.recipient.trim()) {
     const recVal = resolveTokens(person.recipient.trim(), eff, person, tpl);
     const recSlot = pageEl.querySelector('[data-slot="recipient_0"]');
-    if (recSlot) {
-      updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', recVal);
-    } else {
+    if (recSlot) updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', recVal);
+    else {
       const recReg = pageEl.querySelector('[data-doc-region="recipient"]');
       if (recReg) recReg.innerHTML = tpl.category === 'memo' ? `<b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recVal)}` : escapeHtml(recVal);
     }
   }
 
-  const personTokenRegex = /\{\{(คำนำหน้า|ชื่อ|นามสกุล|ชื่อ-นามสกุล|ชื่อนามสกุล|รหัส|รหัสประจำตัว|วุฒิ|วุฒิการศึกษา|ปีจบ|ปีที่จบ|สถานศึกษาเดิม|โรงเรียน|ที่อยู่สถานศึกษา|เบอร์โทรสถานศึกษา|หมายเหตุ|เรียนใคร|เรื่อง)\}\}/;
+  const personTokenRegex = /\{\{([^}]+)\}\}/;
   const sourceParagraphs = !autoBodySync && customBodyText && customBodyText.trim().length > 0
     ? customBodyText.split(/\n\s*\n+/)
     : (tpl.bodyParagraphs || []);
@@ -944,26 +905,27 @@ function applyExcelPersonToPage1PreservingLayout(pageEl, tpl, vals, person) {
   if (bodyReg) {
     const existingPs = Array.from(bodyReg.children);
     sourceParagraphs.forEach((rawP, i) => {
-      if (personTokenRegex.test(rawP) && existingPs[i]) {
-        existingPs[i].innerHTML = escapeHtml(resolveTokens(rawP, eff, person, tpl));
-        if (existingPs[i].dataset.justifyMode) {
-          applyThaiJustifyToBlock(existingPs[i], existingPs[i].dataset.justifyMode === 'full');
+      if (existingPs[i] && !existingPs[i].querySelector('[data-bind-tpl]') && personTokenRegex.test(rawP)) {
+        const hasPersonOnly = /\{\{(คำนำหน้า|ชื่อ|นามสกุล|ชื่อ-นามสกุล|ชื่อนามสกุล|รหัส|รหัสประจำตัว|วุฒิ|วุฒิการศึกษา|ปีจบ|ปีที่จบ|สถานศึกษาเดิม|โรงเรียน|ที่อยู่สถานศึกษา|เบอร์โทรสถานศึกษา|หมายเหตุ|เรียนใคร|เรื่อง)\}\}/.test(rawP);
+        if (hasPersonOnly) {
+          existingPs[i].innerHTML = escapeHtml(resolveTokens(rawP, eff, person, tpl));
+          if (existingPs[i].dataset.justifyMode) {
+            applyThaiJustifyToBlock(existingPs[i], existingPs[i].dataset.justifyMode === 'full');
+          }
         }
       }
     });
   } else {
     let bIdx = 0;
     sourceParagraphs.forEach((rawP) => {
-      const hasPersonToken = personTokenRegex.test(rawP);
+      const hasPersonOnly = /\{\{(คำนำหน้า|ชื่อ|นามสกุล|ชื่อ-นามสกุล|ชื่อนามสกุล|รหัส|รหัสประจำตัว|วุฒิ|วุฒิการศึกษา|ปีจบ|ปีที่จบ|สถานศึกษาเดิม|โรงเรียน|ที่อยู่สถานศึกษา|เบอร์โทรสถานศึกษา|หมายเหตุ|เรียนใคร|เรื่อง)\}\}/.test(rawP);
       const rawLines = rawP.split('\n');
       rawLines.forEach((rawLn) => {
         const slotEl = pageEl.querySelector(`[data-slot="body_${bIdx}"]`);
-        if (slotEl && hasPersonToken) {
+        if (slotEl && hasPersonOnly && !slotEl.querySelector('[data-bind-tpl]')) {
           const jMode = slotEl.dataset.justifyMode;
           slotEl.innerHTML = escapeHtml(resolveTokens(rawLn, eff, person, tpl));
-          if (jMode) {
-            applyThaiJustifyToBlock(slotEl, jMode === 'full');
-          }
+          if (jMode) applyThaiJustifyToBlock(slotEl, jMode === 'full');
         }
         bIdx++;
       });
@@ -985,39 +947,34 @@ function updatePage1DataFromSidebar(pageEl, tpl, vals, person) {
   }
 
   const eff = getEffectiveValuesForPerson(vals, person);
-
   const setSlotHtmlKeepStyle = (slotName, newHtml) => {
     const el = pageEl.querySelector(`[data-slot="${slotName}"]`);
-    if (el) el.innerHTML = newHtml;
+    if (el && !el.querySelector('[data-bind-tpl]')) el.innerHTML = newHtml;
   };
 
   const docNum = resolveTokens(eff.docNumber || '', eff, person, tpl);
   const docNumEl = pageEl.querySelector('[data-slot="docNum_0"], [data-doc-region="docNumber"]');
-  if (docNumEl) {
-    updatePrefixedSlotPreserveSpacing(docNumEl, 'ที่', docNum);
-  }
+  if (docNumEl) updatePrefixedSlotPreserveSpacing(docNumEl, 'ที่', docNum);
 
   const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
   const docDateEl = pageEl.querySelector('[data-slot="docDate_0"], [data-doc-region="docDate"]');
-  if (docDateEl) {
+  if (docDateEl && !docDateEl.querySelector('[data-bind-tpl]')) {
     if (tpl.category === 'memo') updatePrefixedSlotPreserveSpacing(docDateEl, 'วันที่', docDate);
     else docDateEl.innerHTML = escapeHtml(docDate);
   }
 
   const subject = resolveTokens(eff.subject || '', eff, person, tpl);
   const subjSlot = pageEl.querySelector('[data-slot="subject_0"]');
-  if (subjSlot) {
-    updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', subject);
-  } else {
+  if (subjSlot) updatePrefixedSlotPreserveSpacing(subjSlot, 'เรื่อง', subject);
+  else {
     const subjReg = pageEl.querySelector('[data-doc-region="subject"]');
     if (subjReg) subjReg.innerHTML = tpl.category === 'memo' ? `<b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}` : escapeHtml(subject);
   }
 
   const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
   const recSlot = pageEl.querySelector('[data-slot="recipient_0"]');
-  if (recSlot) {
-    updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', recipient);
-  } else {
+  if (recSlot) updatePrefixedSlotPreserveSpacing(recSlot, 'เรียน', recipient);
+  else {
     const recReg = pageEl.querySelector('[data-doc-region="recipient"]');
     if (recReg) recReg.innerHTML = tpl.category === 'memo' ? `<b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}` : escapeHtml(recipient);
   }
@@ -1027,11 +984,9 @@ function updatePage1DataFromSidebar(pageEl, tpl, vals, person) {
   if (bodyReg) {
     const existingPs = Array.from(bodyReg.children);
     paragraphs.forEach((pText, i) => {
-      if (existingPs[i]) {
+      if (existingPs[i] && !existingPs[i].querySelector('[data-bind-tpl]')) {
         existingPs[i].innerHTML = escapeHtml(pText);
-        if (existingPs[i].dataset.justifyMode) {
-          applyThaiJustifyToBlock(existingPs[i], existingPs[i].dataset.justifyMode === 'full');
-        }
+        if (existingPs[i].dataset.justifyMode) applyThaiJustifyToBlock(existingPs[i], existingPs[i].dataset.justifyMode === 'full');
       }
     });
   } else {
@@ -1040,12 +995,10 @@ function updatePage1DataFromSidebar(pageEl, tpl, vals, person) {
       const lines = pText.split('\n');
       lines.forEach((ln) => {
         const slotEl = pageEl.querySelector(`[data-slot="body_${bIdx}"]`);
-        if (slotEl) {
+        if (slotEl && !slotEl.querySelector('[data-bind-tpl]')) {
           const jMode = slotEl.dataset.justifyMode;
           slotEl.innerHTML = escapeHtml(ln);
-          if (jMode) {
-            applyThaiJustifyToBlock(slotEl, jMode === 'full');
-          }
+          if (jMode) applyThaiJustifyToBlock(slotEl, jMode === 'full');
         }
         bIdx++;
       });
@@ -1065,7 +1018,6 @@ function injectDataIntoForm() {
   const root = document.getElementById('a4PreviewRoot');
   const savedHtml = tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html || '';
 
-  // กรณีแบบฟอร์มจ่าหน้าซองจดหมาย (แนวนอน แบ่ง 2 ช่องเท่ากัน = 1 ช่อง 1 โรงเรียน)
   if (tpl.category === 'envelope') {
     const schools = getEnvelopeSchoolsList();
     let baseEnvPage = root.querySelector('.a4-page[data-page-type="envelope"]');
@@ -1201,7 +1153,7 @@ function injectDataIntoForm() {
 }
 
 // ==========================================
-// 2. การแปลงแบบฟอร์ม JSON & ตัวแปรเอกสาร
+// 2. แปลงแบบฟอร์ม JSON & ตัวแปรเอกสาร
 // ==========================================
 
 function convertLegacyTemplate(item) {
@@ -1229,11 +1181,7 @@ function convertLegacyTemplate(item) {
     .replace(/\{\{year\}\}/g, '{{ปีที่จบ}}')
     .replace(/\{\{school\}\}/g, '{{สถานศึกษาเดิม}}');
 
-  const paragraphs = cleanBody
-    .split(/\n\s*\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-
+  const paragraphs = cleanBody.split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
   const baseFields = category === 'external'
     ? [
         { key: 'docNumber', label: 'ที่', type: 'text', defaultValue: 'ศธ 07058.02/' },
@@ -1259,6 +1207,8 @@ function convertLegacyTemplate(item) {
     signOffPhrase: category === 'external' ? 'ขอแสดงความนับถือ' : '',
     layoutConfig: Object.assign({}, DEFAULT_LAYOUT_CONFIG),
     customLineStyles: {},
+    excelColumnMap: {},
+    slotBindings: {},
     savedFormHtml: '',
     tableColumns: MASTER_COLUMNS.map((c) => ({ key: c.key, label: c.label })),
     attachmentColumns: DEFAULT_ATTACHMENT_COLUMNS.map((c) => Object.assign({}, c)),
@@ -1277,15 +1227,8 @@ function convertLegacyTemplate(item) {
 
 function normalizeImportedJson(parsed) {
   let list = [];
-  if (Array.isArray(parsed)) {
-    list = parsed;
-  } else if (parsed && typeof parsed === 'object') {
-    if (Array.isArray(parsed.templates)) {
-      list = parsed.templates;
-    } else {
-      list = [parsed];
-    }
-  }
+  if (Array.isArray(parsed)) list = parsed;
+  else if (parsed && typeof parsed === 'object') list = Array.isArray(parsed.templates) ? parsed.templates : [parsed];
   return list.map(convertLegacyTemplate).filter(Boolean);
 }
 
@@ -1349,7 +1292,7 @@ function getEffectiveValuesForPerson(vals, person) {
 function resolveTokens(text, vals, person, tpl) {
   if (!text) return '';
   const effVals = getEffectiveValuesForPerson(vals, person);
-  const fullName = getPersonFullName(person) || '............................................';
+  const fullName = getPersonFullName(person) || '';
   const map = Object.assign({}, effVals, {
     'ส่วนราชการ': effVals.department || effVals.agencyName || '',
     'หน่วยงาน': effVals.agencyName || effVals.department || '',
@@ -1365,25 +1308,32 @@ function resolveTokens(text, vals, person, tpl) {
     'นามสกุล': (person && person.lastName) || '',
     'ชื่อ-นามสกุล': fullName,
     'ชื่อนามสกุล': fullName,
-    'รหัส': (person && person.studentCode) || '-',
-    'รหัสประจำตัว': (person && person.studentCode) || '-',
-    'วุฒิ': (person && person.qualification) || '-',
-    'วุฒิการศึกษา': (person && person.qualification) || '-',
-    'ปีจบ': (person && person.graduationYear) || '-',
-    'ปีที่จบ': (person && person.graduationYear) || '-',
-    'สถานศึกษาเดิม': effVals.previousSchool || (person && person.previousSchool) || '-',
-    'โรงเรียน': effVals.previousSchool || (person && person.previousSchool) || '-',
+    'รหัส': (person && person.studentCode) || '',
+    'รหัสประจำตัว': (person && person.studentCode) || '',
+    'วุฒิ': (person && person.qualification) || '',
+    'วุฒิการศึกษา': (person && person.qualification) || '',
+    'ปีจบ': (person && person.graduationYear) || '',
+    'ปีที่จบ': (person && person.graduationYear) || '',
+    'สถานศึกษาเดิม': effVals.previousSchool || (person && person.previousSchool) || '',
+    'ชื่อสถานศึกษา': effVals.previousSchool || (person && person.previousSchool) || '',
+    'โรงเรียน': effVals.previousSchool || (person && person.previousSchool) || '',
     'ที่อยู่สถานศึกษา': effVals.schoolAddress || (person && person.schoolAddress) || '',
     'เบอร์โทรสถานศึกษา': effVals.schoolPhone || (person && person.schoolPhone) || '',
     'หมายเหตุ': (person && person.note) || ''
   });
 
+  if (person && person.rawRow) {
+    Object.keys(person.rawRow).forEach((k) => {
+      if (person.rawRow[k] !== undefined && String(person.rawRow[k]).trim() !== '') {
+        map[k] = person.rawRow[k];
+      }
+    });
+  }
   if (person && person.customData) {
     Object.keys(person.customData).forEach((k) => {
       map[k] = person.customData[k];
     });
   }
-
   if (tpl && Array.isArray(tpl.fields)) {
     tpl.fields.forEach((f) => {
       if (!(f.key in map) && f.defaultValue) map[f.key] = f.defaultValue;
@@ -1419,7 +1369,7 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ ล็อคหน้าพิมพ์ 1:1 และจัดอิสระทั้งหน้า
+// 3. ระบบจัดช่องไฟ, ปลดล็อคซองจดหมายและทุกหน้าอิสระ, ล็อคพิมพ์
 // ==========================================
 
 function applyLayoutStylesToDocument(cfg) {
@@ -1457,10 +1407,7 @@ function applyLayoutStylesToDocument(cfg) {
 
 function syncLayoutPanelInputs() {
   const cfg = workingLayoutConfig;
-  const setVal = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.value = val;
-  };
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
   setVal('lyFontSizePt', cfg.fontSizePt);
   setVal('lyLineHeight', cfg.lineHeight);
   setVal('lyIndentMm', cfg.indentMm);
@@ -1529,10 +1476,29 @@ function unlockPageForFreeEditing(pageEl) {
   const cfg = workingLayoutConfig;
   const scale = Math.max(0.2, (pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth)) || currentZoomScale || 1);
 
+  if (pType === 'envelope') {
+    // ปลดล็อคซองจดหมายจาก flex justify-content:space-between เป็น block เพื่อขยับ "เรียน ผู้อำนวยการ..." ขึ้น-ลง-ซ้าย-ขวาอิสระ!
+    pageEl.querySelectorAll('.envelope-box:not(.envelope-box-empty)').forEach((box) => {
+      const topTbl = box.children[0];
+      const botTbl = box.children[1];
+      if (topTbl && botTbl) {
+        const rTop = topTbl.getBoundingClientRect();
+        const rBot = botTbl.getBoundingClientRect();
+        const gapPx = (rTop.height > 5 && rBot.top > rTop.bottom)
+          ? Math.max(4, Math.round((rBot.top - rTop.bottom) / scale))
+          : 42;
+        box.style.display = 'block';
+        botTbl.setAttribute('data-env-bottom', '1');
+        botTbl.style.marginTop = `${gapPx}px`;
+      }
+    });
+    pageEl.classList.add('is-unlocked-free');
+    return;
+  }
+
   if (pType === 'external' && pageEl.children.length >= 2) {
     const topWrap = pageEl.children[0];
     const footerWrap = pageEl.children[1];
-
     const r0 = topWrap.getBoundingClientRect();
     const r1 = footerWrap.getBoundingClientRect();
     const measuredGapPx = (r0.height > 10 && r1.top > r0.bottom)
@@ -1540,7 +1506,6 @@ function unlockPageForFreeEditing(pageEl) {
       : Math.max(20, Math.round((cfg.footerTopPt || 20) * 1.333));
 
     const frag = document.createDocumentFragment();
-
     const copyEl = topWrap.querySelector('[data-doc-region="copyStamp"]');
     if (copyEl) {
       splitHtmlOnBr(copyEl.innerHTML).forEach((ln, idx) => {
@@ -1555,35 +1520,18 @@ function unlockPageForFreeEditing(pageEl) {
       const docNumRect = docNumEl ? docNumEl.getBoundingClientRect() : hdrRect;
       const docNumLines = docNumEl ? splitHtmlOnBr(docNumEl.innerHTML) : [''];
       const docNumTopPx = Math.max(0, Math.round((docNumRect.bottom - hdrRect.top) / scale) - 24);
-
       const garudaHtml = hdrGrid.querySelector('img')?.outerHTML || '';
-
       const agencyEl = hdrGrid.querySelector('[data-doc-region="agencyBlock"]');
       const agencyLines = [];
       if (agencyEl) {
-        Array.from(agencyEl.children).forEach((child) => {
-          splitHtmlOnBr(child.innerHTML).forEach((ln) => agencyLines.push(ln));
-        });
+        Array.from(agencyEl.children).forEach((child) => splitHtmlOnBr(child.innerHTML).forEach((ln) => agencyLines.push(ln)));
       }
-
       const tbl = document.createElement('table');
       tbl.setAttribute('data-free-header-table', '1');
       tbl.style.cssText = `width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:6pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;`;
-
-      const leftCellHtml = docNumLines
-        .map((ln, idx) => `<p data-free-block="1" data-slot="docNum_${idx}" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${ln}</p>`)
-        .join('');
-      const rightCellHtml = agencyLines
-        .map((ln, idx) => `<p data-free-block="1" data-slot="agency_${idx}" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${ln}</p>`)
-        .join('');
-
-      tbl.innerHTML = `
-        <tr>
-          <td style="width:37.5%; vertical-align:top; padding:0 4pt 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${leftCellHtml}</td>
-          <td style="width:18.75%; text-align:center; vertical-align:top; padding:0;">${garudaHtml}</td>
-          <td style="width:43.75%; vertical-align:top; padding:0 0 0 4pt; line-height:1.24; font-size:${cfg.fontSizePt}pt; color:#000000;">${rightCellHtml}</td>
-        </tr>
-      `;
+      const leftCellHtml = docNumLines.map((ln, idx) => `<p data-free-block="1" data-slot="docNum_${idx}" style="margin:${idx === 0 ? `${docNumTopPx}px` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${ln}</p>`).join('');
+      const rightCellHtml = agencyLines.map((ln, idx) => `<p data-free-block="1" data-slot="agency_${idx}" style="margin:${idx === 0 ? `${cfg.agencyTopCm}cm` : '0'} 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${ln}</p>`).join('');
+      tbl.innerHTML = `<tr><td style="width:37.5%; vertical-align:top; padding:0 4pt 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${leftCellHtml}</td><td style="width:18.75%; text-align:center; vertical-align:top; padding:0;">${garudaHtml}</td><td style="width:43.75%; vertical-align:top; padding:0 0 0 4pt; line-height:1.24; font-size:${cfg.fontSizePt}pt; color:#000000;">${rightCellHtml}</td></tr>`;
       frag.appendChild(tbl);
     }
 
@@ -1600,11 +1548,7 @@ function unlockPageForFreeEditing(pageEl) {
       const lines = splitHtmlOnBr(subjEl.innerHTML);
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
-        if (idx === 0) {
-          frag.appendChild(makeFreeP(`เรื่อง${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, `subject_${idx}`));
-        } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `subject_${idx}`));
-        }
+        frag.appendChild(makeFreeP(idx === 0 ? `เรื่อง${gapSpaces}${ln}` : ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0;${idx > 0 ? ' padding-left:45pt;' : ''} font-size:${cfg.fontSizePt}pt; color:#000000;`, `subject_${idx}`));
       });
     }
 
@@ -1613,11 +1557,7 @@ function unlockPageForFreeEditing(pageEl) {
       const lines = splitHtmlOnBr(recEl.innerHTML);
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
-        if (idx === 0) {
-          frag.appendChild(makeFreeP(`เรียน${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '4pt' : '0'} 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, `recipient_${idx}`));
-        } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0; padding-left:45pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `recipient_${idx}`));
-        }
+        frag.appendChild(makeFreeP(idx === 0 ? `เรียน${gapSpaces}${ln}` : ln, `margin:0 0 ${isLast ? '4pt' : '0'} 0;${idx > 0 ? ' padding-left:45pt;' : ''} font-size:${cfg.fontSizePt}pt; color:#000000;`, `recipient_${idx}`));
       });
     }
 
@@ -1626,11 +1566,7 @@ function unlockPageForFreeEditing(pageEl) {
       const lines = splitHtmlOnBr(attEl.innerHTML);
       lines.forEach((ln, idx) => {
         const isLast = idx === lines.length - 1;
-        if (idx === 0) {
-          frag.appendChild(makeFreeP(`สิ่งที่ส่งมาด้วย${gapSpaces}${ln}`, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; text-indent:-82pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `att_${idx}`));
-        } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt; font-size:${cfg.fontSizePt}pt; color:#000000;`, `att_${idx}`));
-        }
+        frag.appendChild(makeFreeP(idx === 0 ? `สิ่งที่ส่งมาด้วย${gapSpaces}${ln}` : ln, `margin:0 0 ${isLast ? '6pt' : '0'} 0; padding-left:82pt;${idx === 0 ? ' text-indent:-82pt;' : ''} font-size:${cfg.fontSizePt}pt; color:#000000;`, `att_${idx}`));
       });
     }
 
@@ -1642,12 +1578,8 @@ function unlockPageForFreeEditing(pageEl) {
         lines.forEach((ln, idx) => {
           const isFirst = idx === 0;
           const isLast = idx === lines.length - 1;
-          const indentVal = isFirst ? `${cfg.indentMm}mm` : '0mm';
-          const mbVal = isLast ? `${cfg.paragraphGapPt}pt` : '0';
-          let css = `margin:0 0 ${mbVal} 0; text-indent:${indentVal}; text-align:left; white-space:pre-wrap; font-size:${cfg.fontSizePt}pt; color:#000000;`;
-          if (child.classList.contains('doc-indent-singleline')) {
-            css += ` letter-spacing:${cfg.closingLetterSpacingPx}px;`;
-          }
+          let css = `margin:0 0 ${isLast ? `${cfg.paragraphGapPt}pt` : '0'} 0; text-indent:${isFirst ? `${cfg.indentMm}mm` : '0mm'}; text-align:left; white-space:pre-wrap; font-size:${cfg.fontSizePt}pt; color:#000000;`;
+          if (child.classList.contains('doc-indent-singleline')) css += ` letter-spacing:${cfg.closingLetterSpacingPx}px;`;
           frag.appendChild(makeFreeP(ln, css, `body_${bodyLineCounter++}`));
         });
       });
@@ -1656,22 +1588,14 @@ function unlockPageForFreeEditing(pageEl) {
     const signEl = topWrap.querySelector('[data-doc-region="signerBlock"]');
     if (signEl) {
       const signLines = [];
-      Array.from(signEl.children).forEach((ln) => {
-        splitHtmlOnBr(ln.innerHTML).forEach((part) => signLines.push(part));
-      });
+      Array.from(signEl.children).forEach((ln) => splitHtmlOnBr(ln.innerHTML).forEach((part) => signLines.push(part)));
       signLines.forEach((ln, idx) => {
-        if (idx === 0) {
-          frag.appendChild(makeFreeP(ln, `margin:16pt 0 ${cfg.signGapPt}pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
-        } else {
-          frag.appendChild(makeFreeP(ln, `margin:0 0 2pt 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
-        }
+        frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `16pt 0 ${cfg.signGapPt}pt` : '0 0 2pt'} 0; padding-left:${cfg.signLeftPct}%; text-align:center; line-height:1.3; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
       });
     }
 
     const footerLines = [];
-    Array.from(footerWrap.children).forEach((ln) => {
-      splitHtmlOnBr(ln.innerHTML).forEach((part) => footerLines.push(part));
-    });
+    Array.from(footerWrap.children).forEach((ln) => splitHtmlOnBr(ln.innerHTML).forEach((part) => footerLines.push(part)));
     footerLines.forEach((ln, idx) => {
       frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? `${measuredGapPx}px` : '0'} 0 2pt 0; line-height:${cfg.lineHeight}; font-size:${cfg.fontSizePt}pt; color:#000000;`, `footer_${idx}`));
     });
@@ -1692,12 +1616,7 @@ function unlockPageForFreeEditing(pageEl) {
     const hdrTbl = document.createElement('table');
     hdrTbl.setAttribute('data-free-header-table', '1');
     hdrTbl.style.cssText = 'width:100%; border-collapse:collapse; margin-bottom:10pt; color:#000000;';
-    hdrTbl.innerHTML = `
-      <tr>
-        <td style="width:20%; vertical-align:bottom; padding:0;">${garudaHtml}</td>
-        <td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%; color:#000000;"><p data-free-block="1" data-slot="memoTitle_0" style="margin:0; font-size:29pt; font-weight:bold; color:#000000;">บันทึกข้อความ</p></td>
-      </tr>
-    `;
+    hdrTbl.innerHTML = `<tr><td style="width:20%; vertical-align:bottom; padding:0;">${garudaHtml}</td><td style="width:80%; text-align:center; vertical-align:bottom; font-size:29pt; font-weight:bold; padding-right:15%; color:#000000;"><p data-free-block="1" data-slot="memoTitle_0" style="margin:0; font-size:29pt; font-weight:bold; color:#000000;">บันทึกข้อความ</p></td></tr>`;
     frag.appendChild(hdrTbl);
 
     const agEl = pageEl.querySelector('[data-doc-region="agencyBlock"]');
@@ -1713,12 +1632,7 @@ function unlockPageForFreeEditing(pageEl) {
       const metaTbl = document.createElement('table');
       metaTbl.setAttribute('data-free-header-table', '1');
       metaTbl.style.cssText = `width:100%; border-collapse:collapse; margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;`;
-      metaTbl.innerHTML = `
-        <tr>
-          <td style="width:52%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt; color:#000000;"><p data-free-block="1" data-slot="docNum_0" style="margin:0; font-size:${cfg.fontSizePt}pt; color:#000000;">${docNumEl ? docNumEl.innerHTML : ''}</p></td>
-          <td style="width:48%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt; color:#000000;"><p data-free-block="1" data-slot="docDate_0" style="margin:0; font-size:${cfg.fontSizePt}pt; color:#000000;">${docDateEl ? docDateEl.innerHTML : ''}</p></td>
-        </tr>
-      `;
+      metaTbl.innerHTML = `<tr><td style="width:52%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt; color:#000000;"><p data-free-block="1" data-slot="docNum_0" style="margin:0; font-size:${cfg.fontSizePt}pt; color:#000000;">${docNumEl ? docNumEl.innerHTML : ''}</p></td><td style="width:48%; vertical-align:top; padding:0; font-size:${cfg.fontSizePt}pt; color:#000000;"><p data-free-block="1" data-slot="docDate_0" style="margin:0; font-size:${cfg.fontSizePt}pt; color:#000000;">${docDateEl ? docDateEl.innerHTML : ''}</p></td></tr>`;
       frag.appendChild(metaTbl);
     }
 
@@ -1754,9 +1668,7 @@ function unlockPageForFreeEditing(pageEl) {
     if (signEl) {
       const leftPct = Math.max(25, cfg.signLeftPct + 15);
       const signLines = [];
-      Array.from(signEl.children).forEach((ln) => {
-        splitHtmlOnBr(ln.innerHTML).forEach((p) => signLines.push(p));
-      });
+      Array.from(signEl.children).forEach((ln) => splitHtmlOnBr(ln.innerHTML).forEach((p) => signLines.push(p)));
       signLines.forEach((ln, idx) => {
         frag.appendChild(makeFreeP(ln, `margin:${idx === 0 ? '26pt' : '2pt'} 0 0 0; padding-left:${leftPct}%; text-align:center; line-height:1.4; font-size:${cfg.fontSizePt}pt; color:#000000;`, `signer_${idx}`));
       });
@@ -1791,29 +1703,22 @@ function unlockPageForFreeEditing(pageEl) {
       Array.from(chkWrap.children).forEach((row, idx, arr) => {
         const textSpan = row.querySelectorAll('span')[1];
         const html = `<span class="square-checkbox">&nbsp;</span>&nbsp;&nbsp;&nbsp;${textSpan ? textSpan.innerHTML : row.innerText}`;
-        const mb = idx === arr.length - 1 ? '18pt' : '6pt';
-        frag.appendChild(makeFreeP(html, `margin:0 0 ${mb} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt; color:#000000;`, `attChk_${idx}`));
+        frag.appendChild(makeFreeP(html, `margin:0 0 ${idx === arr.length - 1 ? '18pt' : '6pt'} 0; padding-left:14mm; font-size:${cfg.fontSizePt}pt; color:#000000;`, `attChk_${idx}`));
       });
     }
 
     const verifiedEl = pageEl.querySelector('[data-doc-region="attachmentVerified"]');
-    if (verifiedEl) {
-      frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, 'attVerified_0'));
-    }
+    if (verifiedEl) frag.appendChild(makeFreeP(verifiedEl.innerHTML, `margin:0 0 22pt 0; font-size:${cfg.fontSizePt}pt; color:#000000;`, 'attVerified_0'));
 
     const signWrap = pageEl.querySelector('[data-doc-region="attachmentSigners"]');
     if (signWrap) {
       signWrap.querySelectorAll('[data-att-sign-line]').forEach((ln, idx) => {
-        const pl = ln.getAttribute('data-pl') || '20%';
-        const mb = ln.getAttribute('data-mb') || '0pt';
-        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${mb} 0; padding-left:${pl}; font-size:${cfg.fontSizePt}pt; line-height:1.4; color:#000000;`, `attSign_${idx}`));
+        frag.appendChild(makeFreeP(ln.innerHTML, `margin:0 0 ${ln.getAttribute('data-mb') || '0pt'} 0; padding-left:${ln.getAttribute('data-pl') || '20%'}; font-size:${cfg.fontSizePt}pt; line-height:1.4; color:#000000;`, `attSign_${idx}`));
       });
     }
 
     const stampNote = pageEl.querySelector('[data-doc-region="attachmentStampNote"]');
-    if (stampNote) {
-      frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0; color:#000000;`, 'attStamp_0'));
-    }
+    if (stampNote) frag.appendChild(makeFreeP(stampNote.innerHTML, `text-align:center; font-size:${cfg.fontSizePt}pt; margin:20pt 0 0 0; color:#000000;`, 'attStamp_0'));
 
     pageEl.innerHTML = '';
     pageEl.appendChild(frag);
@@ -1830,13 +1735,12 @@ function updateWordEditStatusUI() {
   const editedBadge = document.getElementById('editedLayoutBadge');
 
   if (isWordEditMode) {
-    try {
-      document.execCommand('defaultParagraphSeparator', false, 'p');
-    } catch { /* ignore */ }
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* ignore */ }
     toggleBtn.textContent = '🔓 กำลังจัดอิสระทั้งหน้า (กด "💾 บันทึกฟอร์ม" เพื่อล็อค)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg shadow-xs cursor-pointer transition';
     ribbon.classList.remove('hidden');
     ribbon.classList.add('flex');
+    renderExcelVarButtons();
   } else {
     toggleBtn.textContent = '🔓 ปลดล็อคจัดอิสระทั้งหน้า (เหมือน Word)';
     toggleBtn.className = 'px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs cursor-pointer transition';
@@ -1848,8 +1752,7 @@ function updateWordEditStatusUI() {
 
   if (isManualLayoutActive) {
     resetBtn.classList.remove('hidden');
-    if (isWordEditMode) editedBadge.classList.add('hidden');
-    else editedBadge.classList.remove('hidden');
+    editedBadge.classList.toggle('hidden', isWordEditMode);
   } else {
     resetBtn.classList.add('hidden');
     editedBadge.classList.add('hidden');
@@ -1892,14 +1795,9 @@ function getCurrentTableCell() {
   const sel = window.getSelection();
   let node = sel && sel.rangeCount > 0 ? sel.anchorNode : null;
   if (node && node.nodeType === 3) node = node.parentElement;
-
   if (node && node.closest) {
     const cell = node.closest('#a4PreviewRoot .a4-page td, #a4PreviewRoot .a4-page th');
-    if (cell) {
-      lastActiveTableCellEl = cell;
-      setActiveCellHighlight(cell);
-      return cell;
-    }
+    if (cell) { lastActiveTableCellEl = cell; setActiveCellHighlight(cell); return cell; }
   }
   if (lastActiveTableCellEl && document.body.contains(lastActiveTableCellEl)) {
     setActiveCellHighlight(lastActiveTableCellEl);
@@ -1934,28 +1832,18 @@ function getCurrentEditableBlock() {
 
   if (node && node.closest && node.closest('#a4PreviewRoot .a4-page')) {
     const cell = node.closest('td, th');
-    if (cell) {
-      lastActiveTableCellEl = cell;
-      setActiveCellHighlight(cell);
-    }
-
+    if (cell) { lastActiveTableCellEl = cell; setActiveCellHighlight(cell); }
     let cur = node;
     while (cur && cur.parentElement) {
       if (cur.tagName === 'P' || cur.tagName === 'LI' || cur.hasAttribute('data-free-block')) {
-        lastActiveBlockEl = cur;
-        setActiveLineHighlight(cur);
-        return cur;
+        lastActiveBlockEl = cur; setActiveLineHighlight(cur); return cur;
       }
       if (cur.parentElement.classList?.contains('a4-page')) {
         if (cur.tagName === 'TABLE' || cur.tagName === 'TBODY') break;
-        lastActiveBlockEl = cur;
-        setActiveLineHighlight(cur);
-        return cur;
+        lastActiveBlockEl = cur; setActiveLineHighlight(cur); return cur;
       }
       if (cur.tagName === 'TD' || cur.tagName === 'TH') {
-        lastActiveBlockEl = cur;
-        setActiveLineHighlight(cur);
-        return cur;
+        lastActiveBlockEl = cur; setActiveLineHighlight(cur); return cur;
       }
       if (cur.tagName === 'TR' || cur.tagName === 'TABLE') break;
       cur = cur.parentElement;
@@ -1978,65 +1866,74 @@ function execWordCommand(cmd, val = null) {
 function shiftBlockHorizontal(deltaMm) {
   if (!isWordEditMode) return;
   const block = getCurrentEditableBlock();
-  if (!block) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการขยับก่อน');
-    return;
+  if (!block) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการขยับก่อน'); return; }
+
+  // ถ้าอยู่บนซองจดหมายตรงบรรทัด "เรียน" ให้ขยับช่องซ้ายสุดของตารางผู้รับทั้งชุดซ้าย-ขวาได้!
+  const envRole = block.getAttribute('data-env-role');
+  const envBottom = block.closest('[data-env-bottom="1"]');
+  if (envBottom && envRole === 'recLabel') {
+    const spacerTd = envBottom.rows[0]?.cells[0];
+    if (spacerTd) {
+      const curPct = parseFloat(spacerTd.style.width) || 20;
+      const stepPct = deltaMm > 0 ? 2.5 : -2.5;
+      const nextPct = Math.max(0, Math.min(55, curPct + stepPct));
+      spacerTd.style.width = `${nextPct}%`;
+      const rightTd = envBottom.rows[0]?.cells[2];
+      if (rightTd) rightTd.style.width = `${Math.max(20, 91 - nextPct)}%`;
+      markManualLayoutDirty();
+      return;
+    }
   }
+
   const curPx = parseFloat(getComputedStyle(block).paddingLeft) || 0;
   const curMm = Math.round(curPx / 3.779527559);
   const nextMm = Math.max(0, curMm + deltaMm);
   block.style.paddingLeft = `${nextMm}mm`;
-  if (block.dataset.justifyMode) {
-    applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
-  }
+  if (block.dataset.justifyMode) applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
   markManualLayoutDirty();
 }
 
 function adjustBlockIndent(deltaMm) {
   if (!isWordEditMode) return;
   const block = getCurrentEditableBlock();
-  if (!block) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับย่อหน้าก่อน');
-    return;
-  }
+  if (!block) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับย่อหน้าก่อน'); return; }
   const curPx = parseFloat(getComputedStyle(block).textIndent) || 0;
   const curMm = Math.round(curPx / 3.779527559);
   const nextMm = Math.max(0, curMm + deltaMm);
   block.classList.remove('doc-indent', 'doc-indent-singleline');
   block.style.textIndent = `${nextMm}mm`;
-  if (block.dataset.justifyMode) {
-    applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
-  }
+  if (block.dataset.justifyMode) applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
   markManualLayoutDirty();
 }
 
 function toggleParagraphIndentAtCaret() {
   if (!isWordEditMode) return;
   const block = getCurrentEditableBlock();
-  if (!block) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการก่อน');
-    return;
-  }
+  if (!block) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการก่อน'); return; }
   const curPx = parseFloat(getComputedStyle(block).textIndent) || 0;
   block.classList.remove('doc-indent', 'doc-indent-singleline');
-  if (curPx > 4) {
-    block.style.textIndent = '0mm';
-  } else {
-    block.style.textIndent = `${workingLayoutConfig.indentMm}mm`;
-  }
-  if (block.dataset.justifyMode) {
-    applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
-  }
+  block.style.textIndent = curPx > 4 ? '0mm' : `${workingLayoutConfig.indentMm}mm`;
+  if (block.dataset.justifyMode) applyThaiJustifyToBlock(block, block.dataset.justifyMode === 'full');
   markManualLayoutDirty();
 }
 
 function adjustBlockMarginTop(deltaPt) {
   if (!isWordEditMode) return;
   const block = getCurrentEditableBlock();
-  if (!block) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับช่องว่างก่อน');
+  if (!block) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับช่องว่างก่อน'); return; }
+
+  // ถ้าคลิกที่บรรทัดบนสุดของบล็อกผู้รับในซองจดหมาย (เรียน / recTitle) -> ขยับทั้งบล็อกขึ้น-ลงได้อิสระ!
+  const envBottom = block.closest('[data-env-bottom="1"]');
+  const envRole = block.getAttribute('data-env-role');
+  if (envBottom && (envRole === 'recLabel' || envRole === 'recTitle')) {
+    const curPx = parseFloat(getComputedStyle(envBottom).marginTop) || 0;
+    const curPt = Math.round(curPx * 0.75);
+    const nextPt = Math.max(0, curPt + deltaPt);
+    envBottom.style.marginTop = `${nextPt}pt`;
+    markManualLayoutDirty();
     return;
   }
+
   const curPx = parseFloat(getComputedStyle(block).marginTop) || 0;
   const curPt = Math.round(curPx * 0.75);
   const nextPt = Math.max(0, curPt + deltaPt);
@@ -2047,28 +1944,18 @@ function adjustBlockMarginTop(deltaPt) {
 function moveBlockVertical(direction) {
   if (!isWordEditMode) return;
   const block = getCurrentEditableBlock();
-  if (!block || !block.parentElement) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการย้ายก่อน');
-    return;
-  }
+  if (!block || !block.parentElement) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการย้ายก่อน'); return; }
   const parent = block.parentElement;
   if (!parent.classList.contains('a4-page') && parent.tagName !== 'TD' && parent.tagName !== 'TH') {
     alert('กรุณาคลิกที่บรรทัดข้อความที่ต้องการย้าย');
     return;
   }
-
   if (direction < 0) {
     const prev = block.previousElementSibling;
-    if (prev && prev.tagName !== 'TABLE') {
-      parent.insertBefore(block, prev);
-      markManualLayoutDirty();
-    }
+    if (prev && prev.tagName !== 'TABLE') { parent.insertBefore(block, prev); markManualLayoutDirty(); }
   } else {
     const next = block.nextElementSibling;
-    if (next && next.tagName !== 'TABLE') {
-      parent.insertBefore(next, block);
-      markManualLayoutDirty();
-    }
+    if (next && next.tagName !== 'TABLE') { parent.insertBefore(next, block); markManualLayoutDirty(); }
   }
 }
 
@@ -2078,7 +1965,7 @@ function insertHtmlAtCaret(htmlStr) {
   if (!sel || sel.rangeCount === 0) return;
   const anchorEl = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
   if (!anchorEl || !anchorEl.closest('#a4PreviewRoot .a4-page')) {
-    alert('กรุณาคลิกวางเคอร์เซอร์บนหน้ากระดาษ A4 ก่อนแทรก');
+    alert('กรุณาคลิกวางเคอร์เซอร์บนหน้ากระดาษก่อนแทรก');
     return;
   }
   document.execCommand('insertHTML', false, htmlStr);
@@ -2106,8 +1993,46 @@ function addBlankA4Page() {
 }
 
 // ==========================================
-// 3.2 เต็มแนวภาษาไทยแท้จริง + บีบอัดอักษร + อักษรเท่ากันทั้งหน้า
+// 3.2 ปุ่มจิ้มวางตัวแปร Excel บนกระดาษ + เต็มแนว + บีบอัดอักษร
 // ==========================================
+
+function getAllAvailableVariableKeys() {
+  const tpl = getActiveTemplate();
+  const keys = [];
+  const addKey = (k) => {
+    if (k && !keys.includes(k)) keys.push(k);
+  };
+  ['เรียนใคร', 'สถานศึกษาเดิม', 'ที่อยู่สถานศึกษา', 'เบอร์โทรสถานศึกษา', 'คำนำหน้า', 'ชื่อ', 'นามสกุล', 'ชื่อ-นามสกุล', 'รหัส', 'วุฒิ', 'ปีจบ', 'เรื่อง', 'หมายเหตุ'].forEach(addKey);
+  if (tpl && Array.isArray(tpl.tableColumns)) {
+    tpl.tableColumns.forEach((c) => addKey(c.label));
+  }
+  lastExcelHeaders.forEach(addKey);
+  return keys;
+}
+
+function renderExcelVarButtons() {
+  const wrap = document.getElementById('excelVarButtonsWrap');
+  if (!wrap) return;
+  const keys = getAllAvailableVariableKeys();
+  wrap.innerHTML = keys.map((k) =>
+    `<button type="button" data-insert-var="${escapeHtml(k)}" class="px-2 py-0.5 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 rounded text-[11px] font-medium cursor-pointer" title="แทรก {{${escapeHtml(k)}}} ลงจุดที่วางเคอร์เซอร์">+ {{${escapeHtml(k)}}}</button>`
+  ).join('');
+
+  wrap.querySelectorAll('[data-insert-var]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      insertExcelVarChip(btn.getAttribute('data-insert-var'));
+    });
+  });
+}
+
+function insertExcelVarChip(varName) {
+  if (!isWordEditMode) return;
+  const tpl = getActiveTemplate();
+  const sampleRow = peopleList[0] || createEmptyRow();
+  const previewVal = resolveTokens(`{{${varName}}}`, fieldValues, sampleRow, tpl) || `{{${varName}}}`;
+  const chipHtml = `<span data-bind-tpl="{{${escapeHtml(varName)}}}" class="excel-var-chip">${escapeHtml(previewVal)}</span>&nbsp;`;
+  insertHtmlAtCaret(chipHtml);
+}
 
 function unwrapJustifySpans(blk) {
   if (!blk) return;
@@ -2122,7 +2047,6 @@ function unwrapJustifySpans(blk) {
 function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
   if (!blk) return;
   unwrapJustifySpans(blk);
-
   blk.style.letterSpacing = '';
   blk.style.wordSpacing = '';
   blk.style.textAlign = 'left';
@@ -2131,9 +2055,7 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
   blk.style.whiteSpace = 'pre-wrap';
 
   const pageEl = blk.closest('.a4-page');
-  const scale = pageEl
-    ? Math.max(0.2, pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth))
-    : Math.max(0.2, currentZoomScale || 1);
+  const scale = pageEl ? Math.max(0.2, pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth)) : Math.max(0.2, currentZoomScale || 1);
   const cs = getComputedStyle(blk);
   const padL = parseFloat(cs.paddingLeft) || 0;
   const padR = parseFloat(cs.paddingRight) || 0;
@@ -2146,42 +2068,25 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
   const walker = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, null);
   const textNodes = [];
   let tn;
-  while ((tn = walker.nextNode())) {
-    if (tn.nodeValue && tn.nodeValue.length > 0) textNodes.push(tn);
-  }
+  while ((tn = walker.nextNode())) { if (tn.nodeValue && tn.nodeValue.length > 0) textNodes.push(tn); }
   if (textNodes.length === 0) return;
 
-  const seg = (typeof Intl !== 'undefined' && Intl.Segmenter)
-    ? new Intl.Segmenter('th', { granularity: 'grapheme' })
-    : null;
-
+  const seg = (typeof Intl !== 'undefined' && Intl.Segmenter) ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
   const graphemes = [];
   textNodes.forEach((node) => {
     const val = node.nodeValue;
     if (seg) {
-      for (const part of seg.segment(val)) {
-        graphemes.push({
-          node,
-          start: part.index,
-          end: part.index + part.segment.length,
-          text: part.segment
-        });
-      }
+      for (const part of seg.segment(val)) graphemes.push({ node, start: part.index, end: part.index + part.segment.length, text: part.segment });
     } else {
       let idx = 0;
-      for (const ch of val) {
-        graphemes.push({ node, start: idx, end: idx + ch.length, text: ch });
-        idx += ch.length;
-      }
+      for (const ch of val) { graphemes.push({ node, start: idx, end: idx + ch.length, text: ch }); idx += ch.length; }
     }
   });
-
   if (graphemes.length === 0) return;
 
   const lines = [];
   let currentLine = { graphemes: [], hardBreakAfter: false };
   let curTop = null;
-
   const measRange = document.createRange();
   for (let i = 0; i < graphemes.length; i++) {
     const g = graphemes[i];
@@ -2192,15 +2097,12 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
       curTop = null;
       continue;
     }
-
     measRange.setStart(g.node, g.start);
     measRange.setEnd(g.node, g.end);
     const rect = measRange.getBoundingClientRect();
-
     if (rect.height > 1 && rect.width > 0.1) {
-      if (curTop === null) {
-        curTop = rect.top;
-      } else if ((rect.top - curTop) > lineJumpThreshold) {
+      if (curTop === null) curTop = rect.top;
+      else if ((rect.top - curTop) > lineJumpThreshold) {
         lines.push(currentLine);
         currentLine = { graphemes: [], hardBreakAfter: false };
         curTop = rect.top;
@@ -2208,31 +2110,21 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
     }
     currentLine.graphemes.push(g);
   }
-  if (currentLine.graphemes.length > 0) {
-    lines.push(currentLine);
-  }
-
+  if (currentLine.graphemes.length > 0) lines.push(currentLine);
   if (lines.length === 0) return;
 
   const lineSpecs = lines.map((line, idx) => {
     const gs = line.graphemes.slice();
-    if (idx > 0 && !lines[idx - 1].hardBreakAfter) {
-      while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[0].text)) gs.shift();
-    }
+    if (idx > 0 && !lines[idx - 1].hardBreakAfter) while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[0].text)) gs.shift();
     while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[gs.length - 1].text)) gs.pop();
-
     const isEndLine = (idx === lines.length - 1) || line.hardBreakAfter;
     const shouldJustify = justifyLastLine ? (gs.length > 1) : (!isEndLine && gs.length > 1);
     const addBrAfter = (!line.hardBreakAfter && idx < lines.length - 1);
-
-    if (gs.length === 0) {
-      return { valid: false, addBrAfter };
-    }
+    if (gs.length === 0) return { valid: false, addBrAfter };
 
     const firstG = gs[0];
     const lastG = gs[gs.length - 1];
     let perCharPt = 0;
-
     if (shouldJustify) {
       const lr = document.createRange();
       lr.setStart(firstG.node, firstG.start);
@@ -2243,52 +2135,33 @@ function applyThaiJustifyToBlock(blk, justifyLastLine = false) {
         const targetW = (idx === 0) ? firstLineAvailPx : fullAvailPx;
         const extraPx = targetW - lineW - 1.25;
         if (Math.abs(extraPx) > 0.3 && gs.length > 1) {
-          const perCharPx = extraPx / (gs.length - 1);
-          perCharPt = Math.max(-1.0, Math.min(20, Math.round((perCharPx * 0.75) * 1000) / 1000));
+          perCharPt = Math.max(-1.0, Math.min(20, Math.round(((extraPx / (gs.length - 1)) * 0.75) * 1000) / 1000));
         }
       }
     }
-
-    return {
-      valid: true,
-      startNode: firstG.node,
-      startOffset: firstG.start,
-      endNode: lastG.node,
-      endOffset: lastG.end,
-      perCharPt,
-      shouldJustify,
-      addBrAfter
-    };
+    return { valid: true, startNode: firstG.node, startOffset: firstG.start, endNode: lastG.node, endOffset: lastG.end, perCharPt, shouldJustify, addBrAfter };
   });
 
   for (let i = lineSpecs.length - 1; i >= 0; i--) {
     const spec = lineSpecs[i];
     if (!spec.valid) continue;
-
     try {
       const r = document.createRange();
       r.setStart(spec.startNode, spec.startOffset);
       r.setEnd(spec.endNode, spec.endOffset);
       const frag = r.extractContents();
-
       const span = document.createElement('span');
       span.setAttribute('data-jline', '1');
-      if (spec.shouldJustify && spec.perCharPt !== 0) {
-        span.style.letterSpacing = `${spec.perCharPt}pt`;
-      }
+      if (spec.shouldJustify && spec.perCharPt !== 0) span.style.letterSpacing = `${spec.perCharPt}pt`;
       span.appendChild(frag);
       r.insertNode(span);
-
       if (spec.addBrAfter) {
         const br = document.createElement('br');
         br.setAttribute('data-jbr', '1');
         span.after(br);
       }
-    } catch (e) {
-      console.warn('justify line wrap skipped:', e);
-    }
+    } catch { /* ignore */ }
   }
-
   blk.dataset.justifyMode = justifyLastLine ? 'full' : 'justify';
   delete blk.dataset.lsPt;
 }
@@ -2299,48 +2172,35 @@ function getTargetForCharFormatting() {
     const range = sel.getRangeAt(0);
     const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
     const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
-
     if (startEl?.closest('#a4PreviewRoot .a4-page') && endEl?.closest('#a4PreviewRoot .a4-page')) {
       const startBlock = startEl.closest('p, [data-free-block], td, th');
       const endBlock = endEl.closest('p, [data-free-block], td, th');
-
       if (startBlock && endBlock && startBlock !== endBlock) {
         const page = startBlock.closest('.a4-page');
         const allBlocks = Array.from(page.querySelectorAll('p, [data-free-block]'));
         const i1 = allBlocks.indexOf(startBlock);
         const i2 = allBlocks.indexOf(endBlock);
-        if (i1 >= 0 && i2 >= 0) {
-          return { mode: 'blocks', elements: allBlocks.slice(Math.min(i1, i2), Math.max(i1, i2) + 1) };
-        }
+        if (i1 >= 0 && i2 >= 0) return { mode: 'blocks', elements: allBlocks.slice(Math.min(i1, i2), Math.max(i1, i2) + 1) };
       }
-
       const existingSpan = startEl.closest('span[data-word-span="1"]');
-      if (existingSpan && existingSpan === endEl.closest('span[data-word-span="1"]') &&
-          existingSpan.textContent.trim() === sel.toString().trim()) {
+      if (existingSpan && existingSpan === endEl.closest('span[data-word-span="1"]') && existingSpan.textContent.trim() === sel.toString().trim()) {
         return { mode: 'span', element: existingSpan };
       }
-
       try {
         const span = document.createElement('span');
         span.setAttribute('data-word-span', '1');
-        const frag = range.extractContents();
-        span.appendChild(frag);
+        span.appendChild(range.extractContents());
         range.insertNode(span);
-
         const newRange = document.createRange();
         newRange.selectNodeContents(span);
         sel.removeAllRanges();
         sel.addRange(newRange);
         return { mode: 'span', element: span };
-      } catch {
-        // fallback ปรับทั้งย่อหน้า
-      }
+      } catch { /* fallback */ }
     }
   }
-
   const block = getCurrentEditableBlock();
-  if (block) return { mode: 'blocks', elements: [block] };
-  return null;
+  return block ? { mode: 'blocks', elements: [block] } : null;
 }
 
 function getElementLetterSpacingPt(el) {
@@ -2349,8 +2209,7 @@ function getElementLetterSpacingPt(el) {
   const inline = el.style.letterSpacing;
   if (inline && inline.endsWith('pt')) return parseFloat(inline) || 0;
   const comp = getComputedStyle(el).letterSpacing;
-  if (!comp || comp === 'normal') return 0;
-  return Math.round((parseFloat(comp) * 0.75) * 100) / 100;
+  return (!comp || comp === 'normal') ? 0 : Math.round((parseFloat(comp) * 0.75) * 100) / 100;
 }
 
 function getElementFontSizePt(el) {
@@ -2359,49 +2218,28 @@ function getElementFontSizePt(el) {
   const inline = el.style.fontSize;
   if (inline && inline.endsWith('pt')) return parseFloat(inline) || 16;
   const compPx = parseFloat(getComputedStyle(el).fontSize);
-  if (!Number.isFinite(compPx)) return workingLayoutConfig.fontSizePt || 16;
-  return Math.round(compPx * 0.75 * 2) / 2;
+  return Number.isFinite(compPx) ? Math.round(compPx * 0.75 * 2) / 2 : (workingLayoutConfig.fontSizePt || 16);
 }
 
 function updateWordCharStatusUI(el) {
   const badge = document.getElementById('wordCharStatus');
   if (!badge) return;
-  if (!el) {
-    badge.textContent = 'ช่องไฟ: ปกติ';
-    return;
-  }
+  if (!el) { badge.textContent = 'ช่องไฟ: ปกติ'; return; }
   const jMode = el.dataset?.justifyMode;
   const lsPt = getElementLetterSpacingPt(el);
   const fsPt = getElementFontSizePt(el);
-  const lsText = jMode === 'full'
-    ? 'กระจายเต็มบรรทัด'
-    : (jMode === 'justify' ? 'เต็มแนวไทย' : (lsPt === 0 ? 'ปกติ' : `${lsPt > 0 ? '+' : ''}${lsPt}pt`));
+  const lsText = jMode === 'full' ? 'กระจายเต็มบรรทัด' : (jMode === 'justify' ? 'เต็มแนวไทย' : (lsPt === 0 ? 'ปกติ' : `${lsPt > 0 ? '+' : ''}${lsPt}pt`));
   badge.textContent = `${lsText} · อักษร: ${fsPt}pt`;
 }
 
 function adjustCharSpacing(deltaPt) {
   if (!isWordEditMode) return;
   const target = getTargetForCharFormatting();
-  if (!target) {
-    alert('กรุณาคลิกที่ย่อหน้า หรือลากคลุมข้อความที่ต้องการบีบอัดก่อน');
-    return;
-  }
+  if (!target) { alert('กรุณาคลิกที่ย่อหน้า หรือลากคลุมข้อความที่ต้องการบีบอัดก่อน'); return; }
   const els = target.mode === 'span' ? [target.element] : target.elements;
-  els.forEach((el) => {
-    if (el.querySelector && el.querySelector('span[data-jline]')) {
-      unwrapJustifySpans(el);
-      delete el.dataset.justifyMode;
-    }
-  });
-
-  const basePt = getElementLetterSpacingPt(els[0]);
-  const nextPt = Math.max(-3, Math.min(8, Math.round((basePt + deltaPt) * 100) / 100));
-
-  els.forEach((el) => {
-    el.dataset.lsPt = String(nextPt);
-    el.style.letterSpacing = nextPt === 0 ? '' : `${nextPt}pt`;
-  });
-
+  els.forEach((el) => { if (el.querySelector && el.querySelector('span[data-jline]')) { unwrapJustifySpans(el); delete el.dataset.justifyMode; } });
+  const nextPt = Math.max(-3, Math.min(8, Math.round((getElementLetterSpacingPt(els[0]) + deltaPt) * 100) / 100));
+  els.forEach((el) => { el.dataset.lsPt = String(nextPt); el.style.letterSpacing = nextPt === 0 ? '' : `${nextPt}pt`; });
   updateWordCharStatusUI(els[0]);
   markManualLayoutDirty();
 }
@@ -2409,22 +2247,14 @@ function adjustCharSpacing(deltaPt) {
 function adjustTargetFontSize(deltaPt) {
   if (!isWordEditMode) return;
   const target = getTargetForCharFormatting();
-  if (!target) {
-    alert('กรุณาคลิกที่ย่อหน้า หรือลากคลุมข้อความที่ต้องการปรับขนาดก่อน');
-    return;
-  }
+  if (!target) { alert('กรุณาคลิกที่ย่อหน้า หรือลากคลุมข้อความที่ต้องการปรับขนาดก่อน'); return; }
   const els = target.mode === 'span' ? [target.element] : target.elements;
-  const basePt = getElementFontSizePt(els[0]);
-  const nextPt = Math.max(8, Math.min(36, Math.round((basePt + deltaPt) * 2) / 2));
-
+  const nextPt = Math.max(8, Math.min(36, Math.round((getElementFontSizePt(els[0]) + deltaPt) * 2) / 2));
   els.forEach((el) => {
     el.dataset.fsPt = String(nextPt);
     el.style.fontSize = `${nextPt}pt`;
-    if (el.dataset.justifyMode) {
-      applyThaiJustifyToBlock(el, el.dataset.justifyMode === 'full');
-    }
+    if (el.dataset.justifyMode) applyThaiJustifyToBlock(el, el.dataset.justifyMode === 'full');
   });
-
   updateWordCharStatusUI(els[0]);
   markManualLayoutDirty();
 }
@@ -2434,21 +2264,12 @@ function resetTargetCharFormat() {
   const target = getTargetForCharFormatting();
   if (!target) return;
   const els = target.mode === 'span' ? [target.element] : target.elements;
-
   els.forEach((el) => {
     unwrapJustifySpans(el);
-    delete el.dataset.justifyMode;
-    delete el.dataset.lsPt;
-    delete el.dataset.fsPt;
-    el.style.letterSpacing = '';
-    el.style.fontSize = '';
-    el.style.textAlign = 'left';
-    el.style.textAlignLast = '';
-    el.style.textJustify = '';
-    el.style.backgroundColor = '';
-    el.style.color = '#000000';
+    delete el.dataset.justifyMode; delete el.dataset.lsPt; delete el.dataset.fsPt;
+    el.style.letterSpacing = ''; el.style.fontSize = ''; el.style.textAlign = 'left';
+    el.style.textAlignLast = ''; el.style.textJustify = ''; el.style.backgroundColor = ''; el.style.color = '#000000';
   });
-
   updateWordCharStatusUI(els[0]);
   markManualLayoutDirty();
 }
@@ -2457,45 +2278,24 @@ function setBlockTextAlign(alignMode) {
   if (!isWordEditMode) return;
   const sel = window.getSelection();
   let blocks = [];
-
   if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
     const range = sel.getRangeAt(0);
-    const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
-    const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
-    const b1 = startEl?.closest('p, [data-free-block], td, th');
-    const b2 = endEl?.closest('p, [data-free-block], td, th');
+    const sEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+    const eEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+    const b1 = sEl?.closest('p, [data-free-block], td, th');
+    const b2 = eEl?.closest('p, [data-free-block], td, th');
     if (b1 && b2 && b1 !== b2) {
-      const page = b1.closest('.a4-page');
-      const all = Array.from(page.querySelectorAll('p, [data-free-block]'));
-      const i1 = all.indexOf(b1);
-      const i2 = all.indexOf(b2);
-      if (i1 >= 0 && i2 >= 0) {
-        blocks = all.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
-      }
+      const all = Array.from(b1.closest('.a4-page').querySelectorAll('p, [data-free-block]'));
+      const i1 = all.indexOf(b1), i2 = all.indexOf(b2);
+      if (i1 >= 0 && i2 >= 0) blocks = all.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
     }
   }
-
-  if (blocks.length === 0) {
-    const blk = getCurrentEditableBlock();
-    if (blk) blocks = [blk];
-  }
-  if (blocks.length === 0) {
-    alert('กรุณาคลิกที่บรรทัดหรือย่อหน้าที่ต้องการจัดแนว');
-    return;
-  }
-
+  if (blocks.length === 0) { const blk = getCurrentEditableBlock(); if (blk) blocks = [blk]; }
+  if (blocks.length === 0) { alert('กรุณาคลิกที่บรรทัดหรือย่อหน้าที่ต้องการจัดแนว'); return; }
   blocks.forEach((b) => {
-    if (alignMode === 'justify') {
-      applyThaiJustifyToBlock(b, false);
-    } else {
-      unwrapJustifySpans(b);
-      delete b.dataset.justifyMode;
-      b.style.textAlign = alignMode;
-      b.style.textJustify = '';
-      b.style.textAlignLast = '';
-    }
+    if (alignMode === 'justify') applyThaiJustifyToBlock(b, false);
+    else { unwrapJustifySpans(b); delete b.dataset.justifyMode; b.style.textAlign = alignMode; b.style.textJustify = ''; b.style.textAlignLast = ''; }
   });
-
   updateWordCharStatusUI(blocks[0]);
   markManualLayoutDirty();
 }
@@ -2503,10 +2303,7 @@ function setBlockTextAlign(alignMode) {
 function distributeLineFullWidth() {
   if (!isWordEditMode) return;
   const blk = getCurrentEditableBlock();
-  if (!blk) {
-    alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดหรือย่อหน้าที่ต้องการกระจายเต็มบรรทัดก่อน');
-    return;
-  }
+  if (!blk) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดหรือย่อหน้าที่ต้องการกระจายเต็มบรรทัดก่อน'); return; }
   applyThaiJustifyToBlock(blk, true);
   updateWordCharStatusUI(blk);
   markManualLayoutDirty();
@@ -2516,56 +2313,35 @@ function justifyAllBodyParagraphs() {
   if (!isWordEditMode) return;
   let count = 0;
   document.querySelectorAll('#a4PreviewRoot .a4-page [data-slot^="body_"]').forEach((blk) => {
-    const txt = (blk.innerText || '').trim();
-    if (txt.startsWith('จึงเรียนมา')) return;
+    if ((blk.innerText || '').trim().startsWith('จึงเรียนมา')) return;
     applyThaiJustifyToBlock(blk, false);
     count++;
   });
-  if (count === 0) {
-    alert('ไม่พบย่อหน้าเนื้อหาให้จัดเต็มแนว');
-    return;
-  }
+  if (count === 0) { alert('ไม่พบย่อหน้าเนื้อหาให้จัดเต็มแนว'); return; }
   updateWordCharStatusUI(getCurrentEditableBlock());
   markManualLayoutDirty();
 }
 
 function equalizePageFontSizes() {
-  const cfg = workingLayoutConfig;
-  const targetPt = cfg.fontSizePt || 16;
+  const targetPt = workingLayoutConfig.fontSizePt || 16;
   const targetFont = "'TH Sarabun New', 'THSarabunNewWeb', 'TH SarabunPSK', 'Sarabun', sans-serif";
-
   document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((page) => {
     page.style.fontSize = `${targetPt}pt`;
     page.style.fontFamily = targetFont;
     page.style.color = '#000000';
-
     page.querySelectorAll('p, div, span, td, th, b, i, u, strong, em, font').forEach((el) => {
       const slot = el.getAttribute('data-slot') || '';
       const region = el.getAttribute('data-doc-region') || '';
-      if (slot === 'memoTitle_0' || region === 'copyStamp' || slot.startsWith('copyStamp')) {
-        return;
-      }
-      if (el.closest('td')?.querySelector('[data-slot="memoTitle_0"]')) {
-        return;
-      }
-      if (el.tagName === 'FONT') {
-        el.removeAttribute('size');
-        el.removeAttribute('face');
-      }
+      if (slot === 'memoTitle_0' || region === 'copyStamp' || slot.startsWith('copyStamp') || el.closest('td')?.querySelector('[data-slot="memoTitle_0"]')) return;
+      if (el.tagName === 'FONT') { el.removeAttribute('size'); el.removeAttribute('face'); }
       delete el.dataset.fsPt;
       el.style.fontFamily = targetFont;
       el.style.fontSize = `${targetPt}pt`;
       el.style.color = '#000000';
-      if (!el.classList.contains('square-checkbox')) {
-        el.style.backgroundColor = '';
-      }
+      if (!el.classList.contains('square-checkbox') && !el.classList.contains('excel-var-chip')) el.style.backgroundColor = '';
     });
-
-    page.querySelectorAll('[data-justify-mode]').forEach((blk) => {
-      applyThaiJustifyToBlock(blk, blk.dataset.justifyMode === 'full');
-    });
+    page.querySelectorAll('[data-justify-mode]').forEach((blk) => applyThaiJustifyToBlock(blk, blk.dataset.justifyMode === 'full'));
   });
-
   updateWordCharStatusUI(getCurrentEditableBlock());
   markManualLayoutDirty();
 }
@@ -2577,37 +2353,21 @@ function equalizePageFontSizes() {
 function tableAddRow() {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในช่องตารางที่ต้องการเพิ่มแถวก่อน');
-    return;
-  }
-  const tr = cell.closest('tr');
-  const table = cell.closest('table');
+  if (!cell) { alert('กรุณาคลิกในช่องตารางที่ต้องการเพิ่มแถวก่อน'); return; }
+  const tr = cell.closest('tr'), table = cell.closest('table');
   if (!tr || !table) return;
-
   const newTr = tr.cloneNode(true);
   Array.from(newTr.cells).forEach((c, idx) => {
     if (c.tagName === 'TH') {
       const td = document.createElement('td');
-      td.style.cssText = c.style.cssText;
-      td.style.fontWeight = 'normal';
-      c.replaceWith(td);
-      c = td;
+      td.style.cssText = c.style.cssText; td.style.fontWeight = 'normal'; c.replaceWith(td); c = td;
     }
     c.classList.remove('active-free-cell');
-    if (idx === 0 && /^\d+$/.test((c.innerText || '').trim())) {
-      c.innerHTML = String(table.rows.length);
-    } else {
-      c.innerHTML = '&nbsp;';
-    }
+    c.innerHTML = (idx === 0 && /^\d+$/.test((c.innerText || '').trim())) ? String(table.rows.length) : '&nbsp;';
   });
-
   if (tr.parentElement && tr.parentElement.tagName === 'THEAD') {
     let tbody = table.querySelector('tbody');
-    if (!tbody) {
-      tbody = document.createElement('tbody');
-      table.appendChild(tbody);
-    }
+    if (!tbody) { tbody = document.createElement('tbody'); table.appendChild(tbody); }
     tbody.insertBefore(newTr, tbody.firstChild);
   } else {
     tr.parentElement.insertBefore(newTr, tr.nextSibling);
@@ -2618,46 +2378,28 @@ function tableAddRow() {
 function tableDeleteRow() {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในช่องตารางที่ต้องการลบแถวก่อน');
-    return;
-  }
-  const tr = cell.closest('tr');
-  const table = cell.closest('table');
-  if (!tr || !table) return;
-  if (table.rows.length <= 1) {
-    alert('ตารางต้องมีอย่างน้อย 1 แถว');
-    return;
-  }
-  tr.remove();
-  lastActiveTableCellEl = null;
-  markManualLayoutDirty();
+  if (!cell) { alert('กรุณาคลิกในช่องตารางที่ต้องการลบแถวก่อน'); return; }
+  const tr = cell.closest('tr'), table = cell.closest('table');
+  if (!tr || !table || table.rows.length <= 1) { alert('ตารางต้องมีอย่างน้อย 1 แถว'); return; }
+  tr.remove(); lastActiveTableCellEl = null; markManualLayoutDirty();
 }
 
 function tableAddColumn() {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในช่องตารางที่ต้องการเพิ่มคอลัมน์ก่อน');
-    return;
-  }
+  if (!cell) { alert('กรุณาคลิกในช่องตารางที่ต้องการเพิ่มคอลัมน์ก่อน'); return; }
   const table = cell.closest('table');
   if (!table) return;
   const colIdx = cell.cellIndex;
-
   Array.from(table.rows).forEach((row, rIdx) => {
     const refCell = row.cells[colIdx] || row.cells[row.cells.length - 1];
     const isHeader = refCell && refCell.tagName === 'TH';
     const newCell = document.createElement(isHeader ? 'th' : 'td');
     newCell.style.cssText = refCell ? refCell.style.cssText : 'border:1px solid #000000; padding:4pt 6pt; color:#000000;';
-    if (rIdx === 0) newCell.style.width = '14%';
-    else newCell.style.width = '';
+    newCell.style.width = rIdx === 0 ? '14%' : '';
     newCell.innerHTML = isHeader ? 'หัวข้อใหม่' : '&nbsp;';
-    if (refCell && refCell.nextSibling) {
-      row.insertBefore(newCell, refCell.nextSibling);
-    } else {
-      row.appendChild(newCell);
-    }
+    if (refCell && refCell.nextSibling) row.insertBefore(newCell, refCell.nextSibling);
+    else row.appendChild(newCell);
   });
   markManualLayoutDirty();
 }
@@ -2665,45 +2407,26 @@ function tableAddColumn() {
 function tableDeleteColumn() {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในช่องตารางที่ต้องการลบคอลัมน์ก่อน');
-    return;
-  }
+  if (!cell) { alert('กรุณาคลิกในช่องตารางที่ต้องการลบคอลัมน์ก่อน'); return; }
   const table = cell.closest('table');
-  if (!table) return;
+  if (!table || (table.rows[0]?.cells.length || 0) <= 1) { alert('ตารางต้องมีอย่างน้อย 1 คอลัมน์'); return; }
   const colIdx = cell.cellIndex;
-  if ((table.rows[0]?.cells.length || 0) <= 1) {
-    alert('ตารางต้องมีอย่างน้อย 1 คอลัมน์');
-    return;
-  }
-
-  Array.from(table.rows).forEach((row) => {
-    if (row.cells[colIdx]) row.cells[colIdx].remove();
-  });
-  lastActiveTableCellEl = null;
-  markManualLayoutDirty();
+  Array.from(table.rows).forEach((row) => { if (row.cells[colIdx]) row.cells[colIdx].remove(); });
+  lastActiveTableCellEl = null; markManualLayoutDirty();
 }
 
 function tableAdjustColumnWidth(deltaPct) {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในคอลัมน์ที่ต้องการปรับความกว้างก่อน');
-    return;
-  }
+  if (!cell) { alert('กรุณาคลิกในคอลัมน์ที่ต้องการปรับความกว้างก่อน'); return; }
   const table = cell.closest('table');
   if (!table || !table.rows[0]) return;
-  const colIdx = cell.cellIndex;
-  const headerCell = table.rows[0].cells[colIdx];
+  const headerCell = table.rows[0].cells[cell.cellIndex];
   if (!headerCell) return;
-
   const tblWidth = table.getBoundingClientRect().width || 600;
   let curPct = parseFloat(headerCell.style.width);
-  if (!headerCell.style.width.includes('%') || !Number.isFinite(curPct)) {
-    curPct = Math.round((headerCell.getBoundingClientRect().width / tblWidth) * 100);
-  }
-  const nextPct = Math.max(4, Math.min(85, Math.round(curPct + deltaPct)));
-  headerCell.style.width = `${nextPct}%`;
+  if (!headerCell.style.width.includes('%') || !Number.isFinite(curPct)) curPct = Math.round((headerCell.getBoundingClientRect().width / tblWidth) * 100);
+  headerCell.style.width = `${Math.max(4, Math.min(85, Math.round(curPct + deltaPct)))}%`;
   table.style.tableLayout = 'fixed';
   markManualLayoutDirty();
 }
@@ -2711,19 +2434,12 @@ function tableAdjustColumnWidth(deltaPct) {
 function tableAdjustCellPadding(deltaPt) {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในตารางที่ต้องการปรับระยะความโปร่งก่อน');
-    return;
-  }
+  if (!cell) { alert('กรุณาคลิกในตารางที่ต้องการปรับระยะความโปร่งก่อน'); return; }
   const table = cell.closest('table');
   if (!table) return;
-
   table.querySelectorAll('th, td').forEach((c) => {
-    const curTopPx = parseFloat(getComputedStyle(c).paddingTop) || 4;
-    const curPt = Math.round(curTopPx * 0.75);
-    const nextPt = Math.max(1, curPt + deltaPt);
-    c.style.paddingTop = `${nextPt}pt`;
-    c.style.paddingBottom = `${nextPt}pt`;
+    const nextPt = Math.max(1, Math.round((parseFloat(getComputedStyle(c).paddingTop) || 4) * 0.75) + deltaPt);
+    c.style.paddingTop = `${nextPt}pt`; c.style.paddingBottom = `${nextPt}pt`;
   });
   markManualLayoutDirty();
 }
@@ -2731,66 +2447,30 @@ function tableAdjustCellPadding(deltaPt) {
 function tableToggleBorders() {
   if (!isWordEditMode) return;
   const cell = getCurrentTableCell();
-  if (!cell) {
-    alert('กรุณาคลิกในตารางที่ต้องการเปิด/ปิดเส้นขอบก่อน');
-    return;
-  }
+  if (!cell) { alert('กรุณาคลิกในตารางที่ต้องการเปิด/ปิดเส้นขอบก่อน'); return; }
   const table = cell.closest('table');
   if (!table) return;
-
   const firstCell = table.querySelector('th, td');
   const hasBorder = firstCell && getComputedStyle(firstCell).borderTopStyle !== 'none' && parseFloat(getComputedStyle(firstCell).borderTopWidth) > 0;
-
-  table.querySelectorAll('th, td').forEach((c) => {
-    c.style.border = hasBorder ? 'none' : '1px solid #000000';
-  });
+  table.querySelectorAll('th, td').forEach((c) => { c.style.border = hasBorder ? 'none' : '1px solid #000000'; });
   markManualLayoutDirty();
 }
 
 function insertNewEditableTable() {
   if (!isWordEditMode) return;
   const cfg = workingLayoutConfig;
-  const tableHtml = `
-    <table style="width:100%; table-layout:fixed; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
-      <thead>
-        <tr>
-          <th style="border:1px solid #000000; padding:5pt; width:10%; text-align:center; font-weight:bold; color:#000000;">ที่</th>
-          <th style="border:1px solid #000000; padding:5pt; width:45%; text-align:center; font-weight:bold; color:#000000;">รายการ</th>
-          <th style="border:1px solid #000000; padding:5pt; width:45%; text-align:center; font-weight:bold; color:#000000;">หมายเหตุ</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td style="border:1px solid #000000; padding:4pt 6pt; text-align:center; color:#000000;">1</td>
-          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
-          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #000000; padding:4pt 6pt; text-align:center; color:#000000;">2</td>
-          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
-          <td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td>
-        </tr>
-      </tbody>
-    </table>
-    <p data-free-block="1" style="margin:6pt 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">&nbsp;</p>
-  `;
+  const tableHtml = `<table style="width:100%; table-layout:fixed; border-collapse:collapse; margin:8pt 0; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;"><thead><tr><th style="border:1px solid #000000; padding:5pt; width:10%; text-align:center; font-weight:bold; color:#000000;">ที่</th><th style="border:1px solid #000000; padding:5pt; width:45%; text-align:center; font-weight:bold; color:#000000;">รายการ</th><th style="border:1px solid #000000; padding:5pt; width:45%; text-align:center; font-weight:bold; color:#000000;">หมายเหตุ</th></tr></thead><tbody><tr><td style="border:1px solid #000000; padding:4pt 6pt; text-align:center; color:#000000;">1</td><td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td><td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td></tr><tr><td style="border:1px solid #000000; padding:4pt 6pt; text-align:center; color:#000000;">2</td><td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td><td style="border:1px solid #000000; padding:4pt 6pt; color:#000000;">&nbsp;</td></tr></tbody></table><p data-free-block="1" style="margin:6pt 0 0 0; font-size:${cfg.fontSizePt}pt; color:#000000;">&nbsp;</p>`;
   const sel = window.getSelection();
   const anchorEl = sel && sel.rangeCount > 0 ? (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode) : null;
-  if (anchorEl && anchorEl.closest && anchorEl.closest('#a4PreviewRoot .a4-page')) {
-    insertHtmlAtCaret(tableHtml);
-  } else {
+  if (anchorEl && anchorEl.closest && anchorEl.closest('#a4PreviewRoot .a4-page')) insertHtmlAtCaret(tableHtml);
+  else {
     const firstPage = document.querySelector('#a4PreviewRoot .a4-page');
-    if (firstPage) {
-      const div = document.createElement('div');
-      div.innerHTML = tableHtml;
-      while (div.firstChild) firstPage.appendChild(div.firstChild);
-      markManualLayoutDirty();
-    }
+    if (firstPage) { const div = document.createElement('div'); div.innerHTML = tableHtml; while (div.firstChild) firstPage.appendChild(div.firstChild); markManualLayoutDirty(); }
   }
 }
 
 // ==========================================
-// 4. การแสดงผลกระดาษ A4 (รวมจ่าหน้าซองแนวนอน 2 ช่องเท่ากัน), ล็อคพิมพ์ และส่งออก Word
+// 4. การแสดงผลกระดาษ A4 (รวมซองจดหมาย), ล็อคพิมพ์ และส่งออก Word
 // ==========================================
 
 function renderGarudaHtml(sizeCm) {
@@ -2800,12 +2480,13 @@ function renderGarudaHtml(sizeCm) {
 function renderExternalPageHtml(tpl, vals, person, pageIdx = 0) {
   const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
-  const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
+  const sb = tpl.slotBindings || {};
+  const docNumber = resolveTokens(sb.docNumber || eff.docNumber || '', eff, person, tpl);
   const agencyName = resolveTokens(eff.agencyName || '', eff, person, tpl);
   const agencyAddress = resolveTokens(eff.agencyAddress || '', eff, person, tpl);
-  const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
-  const subject = resolveTokens(eff.subject || '', eff, person, tpl);
-  const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
+  const docDate = resolveTokens(sb.docDate || eff.docDate || '', eff, person, tpl);
+  const subject = resolveTokens(sb.subject || eff.subject || '', eff, person, tpl);
+  const recipient = resolveTokens(sb.recipient || eff.recipient || '', eff, person, tpl);
   const attachments = resolveTokens(eff.attachments || '', eff, person, tpl);
   const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
   const signerPosition = resolveTokens(eff.signerPosition || '', eff, person, tpl);
@@ -2826,32 +2507,22 @@ function renderExternalPageHtml(tpl, vals, person, pageIdx = 0) {
           <div>${escapeHtml(agencyAddress)}</div>
         </div>
       </div>
-
       <div class="ext-date-row" data-doc-region="docDate" style="padding-left:${cfg.dateLeftPct}%;">${escapeHtml(docDate)}</div>
-
       <div style="display:flex; align-items:baseline; gap:${cfg.labelGapPx}px; margin-bottom:4pt;">
         <span style="white-space:nowrap;">เรื่อง</span>
         <span data-doc-region="subject" style="flex:1;">${escapeHtml(subject)}</span>
       </div>
-
       <div style="display:flex; align-items:baseline; gap:${cfg.labelGapPx}px; margin-bottom:4pt;">
         <span style="white-space:nowrap;">เรียน</span>
         <span data-doc-region="recipient" style="flex:1;">${escapeHtml(recipient)}</span>
       </div>
-
-      ${attachments ? `
-      <div style="display:flex; align-items:flex-start; gap:${cfg.labelGapPx}px; margin-bottom:6pt;">
-        <span style="white-space:nowrap;">สิ่งที่ส่งมาด้วย</span>
-        <div data-doc-region="attachments" style="flex:1;">${escapeHtml(attachments)}</div>
-      </div>` : ''}
-
+      ${attachments ? `<div style="display:flex; align-items:flex-start; gap:${cfg.labelGapPx}px; margin-bottom:6pt;"><span style="white-space:nowrap;">สิ่งที่ส่งมาด้วย</span><div data-doc-region="attachments" style="flex:1;">${escapeHtml(attachments)}</div></div>` : ''}
       <div data-doc-region="body" style="margin-top:6pt;">
         ${paragraphs.map((p) => {
           const isClosing = cfg.closingNoWrap && p.trim().startsWith('จึงเรียนมา') && p.trim().length <= 105 && !p.includes('\n');
           return `<p class="${isClosing ? 'doc-indent-singleline' : 'doc-indent'}" style="margin:0 0 ${cfg.paragraphGapPt}pt 0;">${escapeHtml(p)}</p>`;
         }).join('')}
       </div>
-
       <div class="ext-sign-grid" style="grid-template-columns:${cfg.signLeftPct}% ${100 - cfg.signLeftPct}%;">
         <div></div>
         <div data-doc-region="signerBlock" style="text-align:center; line-height:1.3;">
@@ -2861,7 +2532,6 @@ function renderExternalPageHtml(tpl, vals, person, pageIdx = 0) {
         </div>
       </div>
     </div>
-
     <div data-doc-region="footerBlock" style="margin-top:${cfg.footerTopPt}pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight};">
       ${footerUnit ? `<div>${escapeHtml(footerUnit)}</div>` : ''}
       ${footerPhone ? `<div>โทร.&nbsp;&nbsp;${escapeHtml(footerPhone)}</div>` : ''}
@@ -2873,11 +2543,12 @@ function renderExternalPageHtml(tpl, vals, person, pageIdx = 0) {
 function renderMemoPageHtml(tpl, vals, person, pageIdx = 0) {
   const cfg = workingLayoutConfig;
   const eff = getEffectiveValuesForPerson(vals, person);
+  const sb = tpl.slotBindings || {};
   const department = resolveTokens(eff.department || eff.agencyName || '', eff, person, tpl);
-  const docNumber = resolveTokens(eff.docNumber || '', eff, person, tpl);
-  const docDate = resolveTokens(eff.docDate || '', eff, person, tpl);
-  const subject = resolveTokens(eff.subject || '', eff, person, tpl);
-  const recipient = resolveTokens(eff.recipient || '', eff, person, tpl);
+  const docNumber = resolveTokens(sb.docNumber || eff.docNumber || '', eff, person, tpl);
+  const docDate = resolveTokens(sb.docDate || eff.docDate || '', eff, person, tpl);
+  const subject = resolveTokens(sb.subject || eff.subject || '', eff, person, tpl);
+  const recipient = resolveTokens(sb.recipient || eff.recipient || '', eff, person, tpl);
   const signerName = resolveTokens(eff.signerName || '', eff, person, tpl);
   const signerPosition = resolveTokens(eff.signerPosition || '', eff, person, tpl);
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
@@ -2889,22 +2560,17 @@ function renderMemoPageHtml(tpl, vals, person, pageIdx = 0) {
       <div style="position:absolute; left:0; bottom:0;">${renderGarudaHtml(1.5)}</div>
       <div style="font-size:29pt; font-weight:bold; line-height:1; color:#000000;">บันทึกข้อความ</div>
     </div>
-
     <div style="font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
       <div data-doc-region="agencyBlock" style="margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; color:#000000;"><b>ส่วนราชการ</b>&nbsp;&nbsp;${escapeHtml(department)}</div>
       <div style="display:grid; grid-template-columns:52% 48%; margin-bottom:3pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
         <div data-doc-region="docNumber" style="font-size:${cfg.fontSizePt}pt; color:#000000;"><b>ที่</b>&nbsp;&nbsp;${escapeHtml(docNumber)}</div>
         <div data-doc-region="docDate" style="font-size:${cfg.fontSizePt}pt; color:#000000;"><b>วันที่</b>&nbsp;&nbsp;${escapeHtml(docDate)}</div>
       </div>
-      <div data-doc-region="subject" style="border-bottom:1px solid #000000; padding-bottom:4pt; margin-bottom:8pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
-        <b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}
-      </div>
+      <div data-doc-region="subject" style="border-bottom:1px solid #000000; padding-bottom:4pt; margin-bottom:8pt; font-size:${cfg.fontSizePt}pt; color:#000000;"><b>เรื่อง</b>&nbsp;&nbsp;${escapeHtml(subject)}</div>
       <div data-doc-region="recipient" style="margin-bottom:8pt; font-size:${cfg.fontSizePt}pt; color:#000000;"><b>เรียน</b>&nbsp;&nbsp;${escapeHtml(recipient)}</div>
-
       <div data-doc-region="body" style="font-size:${cfg.fontSizePt}pt; color:#000000;">
         ${paragraphs.map((p) => `<p class="doc-indent" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(p)}</p>`).join('')}
       </div>
-
       <div style="display:grid; grid-template-columns:${Math.max(25, cfg.signLeftPct + 15)}% ${Math.min(75, 85 - cfg.signLeftPct)}%; margin-top:26pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
         <div></div>
         <div data-doc-region="signerBlock" style="text-align:center; line-height:1.4; font-size:${cfg.fontSizePt}pt; color:#000000;">
@@ -2921,52 +2587,21 @@ function renderEnvelopeBoxHtml(tpl, vals, schoolRow, slotIdx = 0) {
   const cfg = workingLayoutConfig;
   const fs = cfg.fontSizePt || 15;
   const lh = cfg.lineHeight || 1.24;
-  const eff = getEffectiveValuesForPerson(vals, schoolRow);
-  const isReturn = tpl.envelopeMode === 'return';
-
-  let sName = '';
-  let sAddr = '';
-  let permitText = '';
-  let rTitle = '';
-  let rSchool = '';
-  let rAddr = '';
-  let rPhone = '';
-
-  if (isReturn) {
-    sName = resolveTokens(eff.previousSchool || '', eff, schoolRow, tpl);
-    const rawSAddr = resolveTokens(eff.schoolAddress || '', eff, schoolRow, tpl);
-    const rawSPhone = resolveTokens(eff.schoolPhone || '', eff, schoolRow, tpl);
-    sAddr = [rawSAddr, rawSPhone ? `โทร. ${rawSPhone}` : ''].filter(Boolean).join('\n');
-    permitText = resolveTokens(eff.permitBoxText || '', eff, schoolRow, tpl);
-
-    rTitle = resolveTokens(eff.returnRecipient || '', eff, schoolRow, tpl);
-    rSchool = resolveTokens(eff.returnAgencyName || '', eff, schoolRow, tpl);
-    rAddr = resolveTokens(eff.returnAddress || '', eff, schoolRow, tpl);
-    rPhone = resolveTokens(eff.returnPhone || '', eff, schoolRow, tpl);
-  } else {
-    sName = resolveTokens(eff.senderName || '', eff, schoolRow, tpl);
-    sAddr = resolveTokens(eff.senderAddress || '', eff, schoolRow, tpl);
-    permitText = resolveTokens(eff.permitBoxText || '', eff, schoolRow, tpl);
-
-    rTitle = resolveTokens(eff.recipient || '', eff, schoolRow, tpl);
-    rSchool = resolveTokens(eff.previousSchool || '', eff, schoolRow, tpl);
-    rAddr = resolveTokens(eff.schoolAddress || '', eff, schoolRow, tpl);
-    rPhone = resolveTokens(eff.schoolPhone || '', eff, schoolRow, tpl);
-  }
+  const d = resolveEnvelopeSlotValues(tpl, vals, schoolRow);
 
   return `
   <div class="envelope-box" data-envelope-slot="${slotIdx}">
-    <table style="width:100%; table-layout:fixed; border-collapse:collapse; color:#000000;">
+    <table data-env-top="1" style="width:100%; table-layout:fixed; border-collapse:collapse; color:#000000;">
       <tr>
         <td style="width:68%; vertical-align:top; padding:0 8pt 0 0; font-size:${fs}pt; line-height:${lh}; color:#000000;">
-          <p data-free-block="1" data-env-role="senderName" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${sName ? escapeHtml(sName) : '&nbsp;'}</p>
-          <p data-free-block="1" data-env-role="senderAddress" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${sAddr ? escapeHtml(sAddr) : '&nbsp;'}</p>
+          <p data-free-block="1" data-env-role="senderName" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${d.sName ? escapeHtml(d.sName) : '&nbsp;'}</p>
+          <p data-free-block="1" data-env-role="senderAddress" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${d.sAddr ? escapeHtml(d.sAddr) : '&nbsp;'}</p>
         </td>
         <td style="width:32%; vertical-align:top; text-align:right; padding:0;">
           <table style="border-collapse:collapse; margin-left:auto;">
             <tr>
               <td style="border:1.3px solid #000000; padding:4pt 10pt; text-align:center; font-size:${Math.max(13, fs - 1)}pt; line-height:1.22; color:#000000;">
-                <p data-free-block="1" data-env-role="permitBoxText" style="margin:0; text-align:center; font-size:${Math.max(13, fs - 1)}pt; line-height:1.22; color:#000000;">${permitText ? escapeHtml(permitText) : '&nbsp;'}</p>
+                <p data-free-block="1" data-env-role="permitBoxText" style="margin:0; text-align:center; font-size:${Math.max(13, fs - 1)}pt; line-height:1.22; color:#000000;">${d.permitText ? escapeHtml(d.permitText) : '&nbsp;'}</p>
               </td>
             </tr>
           </table>
@@ -2974,17 +2609,17 @@ function renderEnvelopeBoxHtml(tpl, vals, schoolRow, slotIdx = 0) {
       </tr>
     </table>
 
-    <table style="width:100%; table-layout:fixed; border-collapse:collapse; margin-top:6pt; color:#000000;">
+    <table data-env-bottom="1" style="width:100%; table-layout:fixed; border-collapse:collapse; margin-top:6pt; color:#000000;">
       <tr>
         <td style="width:20%; padding:0;"></td>
         <td style="width:9%; vertical-align:top; padding:0 4pt 0 0; font-size:${fs}pt; line-height:${lh}; white-space:nowrap; color:#000000;">
           <p data-free-block="1" data-env-role="recLabel" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">เรียน</p>
         </td>
         <td style="width:71%; vertical-align:top; padding:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">
-          <p data-free-block="1" data-env-role="recTitle" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${rTitle ? escapeHtml(rTitle) : '&nbsp;'}</p>
-          <p data-free-block="1" data-env-role="recSchool" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${rSchool ? escapeHtml(rSchool) : '&nbsp;'}</p>
-          <p data-free-block="1" data-env-role="recAddress" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${rAddr ? escapeHtml(rAddr) : '&nbsp;'}</p>
-          <p data-free-block="1" data-env-role="recPhone" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;${rPhone ? '' : ' display:none;'}">${rPhone ? escapeHtml(rPhone) : '&nbsp;'}</p>
+          <p data-free-block="1" data-env-role="recTitle" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${d.rTitle ? escapeHtml(d.rTitle) : '&nbsp;'}</p>
+          <p data-free-block="1" data-env-role="recSchool" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;${d.rSchool ? '' : ' display:none;'}">${d.rSchool ? escapeHtml(d.rSchool) : '&nbsp;'}</p>
+          <p data-free-block="1" data-env-role="recAddress" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;">${d.rAddr ? escapeHtml(d.rAddr) : '&nbsp;'}</p>
+          <p data-free-block="1" data-env-role="recPhone" style="margin:0; font-size:${fs}pt; line-height:${lh}; color:#000000;${d.rPhone ? '' : ' display:none;'}">${d.rPhone ? escapeHtml(d.rPhone) : '&nbsp;'}</p>
         </td>
       </tr>
     </table>
@@ -2996,14 +2631,7 @@ function renderEnvelopePageHtml(tpl, vals, slot1Person, slot2Person, pageIdx = 0
   const slot2Html = slot2Person
     ? renderEnvelopeBoxHtml(tpl, vals, slot2Person, 1)
     : '<div class="envelope-box envelope-box-empty" style="visibility:hidden; border:none;"></div>';
-
-  return `
-  <div class="a4-page a4-page-envelope a4-page-landscape" data-page-type="envelope" data-orientation="landscape" data-page-idx="${pageIdx}">
-    <div class="envelope-sheet-grid">
-      ${slot1Html}
-      ${slot2Html}
-    </div>
-  </div>`;
+  return `<div class="a4-page a4-page-envelope a4-page-landscape" data-page-type="envelope" data-orientation="landscape" data-page-idx="${pageIdx}"><div class="envelope-sheet-grid">${slot1Html}${slot2Html}</div></div>`;
 }
 
 function renderFreePageHtml(tpl, vals, person, pageIdx = 0) {
@@ -3012,16 +2640,7 @@ function renderFreePageHtml(tpl, vals, person, pageIdx = 0) {
   const isLand = tpl.orientation === 'landscape';
   const subject = resolveTokens(eff.subject || tpl.name || '', eff, person, tpl);
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
-
-  return `
-  <div class="a4-page ${isLand ? 'a4-page-landscape' : 'a4-page-external'}" data-page-type="free" data-orientation="${isLand ? 'landscape' : 'portrait'}" data-page-idx="${pageIdx}">
-    <div>
-      ${subject ? `<p data-free-block="1" data-slot="subject_0" style="margin:0 0 10pt 0; font-weight:bold; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(subject)}</p>` : ''}
-      <div data-doc-region="body">
-        ${paragraphs.map((p, i) => `<p data-free-block="1" data-slot="body_${i}" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(p)}</p>`).join('')}
-      </div>
-    </div>
-  </div>`;
+  return `<div class="a4-page ${isLand ? 'a4-page-landscape' : 'a4-page-external'}" data-page-type="free" data-orientation="${isLand ? 'landscape' : 'portrait'}" data-page-idx="${pageIdx}"><div>${subject ? `<p data-free-block="1" data-slot="subject_0" style="margin:0 0 10pt 0; font-weight:bold; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(subject)}</p>` : ''}<div data-doc-region="body">${paragraphs.map((p, i) => `<p data-free-block="1" data-slot="body_${i}" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(p)}</p>`).join('')}</div></div></div>`;
 }
 
 function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
@@ -3030,110 +2649,37 @@ function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
   const agencyName = resolveTokens(vals.agencyName || vals.department || '', vals, rows[0], tpl);
   const title = tpl.attachmentTitle || 'บัญชีรายชื่อนักศึกษาที่ขอตรวจสอบหนังสือสำคัญแสดงวุฒิการศึกษา';
   const effectiveRows = rows.length > 0 ? rows : [createEmptyRow()];
-
-  const headersHtml = attCols.map((col) => {
-    const wStyle = col.width ? `width:${col.width}%;` : '';
-    return `<th style="border:1px solid #000000; padding:5pt; ${wStyle} text-align:center; font-weight:bold; color:#000000;">${escapeHtml(col.label)}</th>`;
-  }).join('');
-
-  const rowsHtml = effectiveRows.map((p, idx) => `
-    <tr>
-      ${attCols.map((col) => {
-        const align = col.align || (col.key === '__index' || col.key === 'studentCode' ? 'center' : 'left');
-        const val = getAttachmentCellDisplayValue(p, col.key, idx);
-        return `<td style="border:1px solid #000000; padding:4pt 6pt; text-align:${align}; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000; word-wrap:break-word;">${escapeHtml(val)}</td>`;
-      }).join('')}
-    </tr>`).join('');
-
-  return `
-  <div class="a4-page a4-page-attachment" data-page-type="attachment" data-page-idx="${pageIdx}">
-    <div data-doc-region="attachmentHeader" style="text-align:center; margin-bottom:10pt; line-height:1.35; color:#000000;">
-      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(agencyName)}</div>
-      <div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(title)}</div>
-    </div>
-
-    <table style="width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">
-      <thead>
-        <tr>${headersHtml}</tr>
-      </thead>
-      <tbody>${rowsHtml}</tbody>
-    </table>
-
-    <div data-doc-region="attachmentCheckboxes" style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt; color:#000000;">
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:6pt;">
-        <span class="square-checkbox"></span>
-        <span>สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............ ราย</span>
-      </div>
-      <div style="display:flex; align-items:center; gap:12px;">
-        <span class="square-checkbox"></span>
-        <span>เป็นเอกสารที่ไม่ถูกต้อง จำนวน ............ ราย (โปรดระบุรายละเอียดในช่องหมายเหตุ)</span>
-      </div>
-    </div>
-
-    <div data-doc-region="attachmentVerified" style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt; color:#000000;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div>
-
-    <div data-doc-region="attachmentSigners" style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4; color:#000000;">
-      <div></div>
-      <div>
-        <div style="margin-bottom:16pt;">
-          <div data-att-sign-line="1" data-pl="20%" data-mb="0pt" style="white-space:nowrap;">(ลงชื่อ) .................................................... นายทะเบียน</div>
-          <div data-att-sign-line="1" data-pl="calc(20% + 34pt)" data-mb="16pt" style="padding-left:34pt;">(..................................................)</div>
-        </div>
-        <div>
-          <div data-att-sign-line="1" data-pl="20%" data-mb="0pt" style="white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</div>
-          <div data-att-sign-line="1" data-pl="calc(20% + 34pt)" data-mb="0pt" style="padding-left:34pt;">(..................................................)</div>
-        </div>
-      </div>
-    </div>
-
-    <div data-doc-region="attachmentStampNote" style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt; color:#000000;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div>
-  </div>`;
+  const headersHtml = attCols.map((col) => `<th style="border:1px solid #000000; padding:5pt; ${col.width ? `width:${col.width}%;` : ''} text-align:center; font-weight:bold; color:#000000;">${escapeHtml(col.label)}</th>`).join('');
+  const rowsHtml = effectiveRows.map((p, idx) => `<tr>${attCols.map((col) => `<td style="border:1px solid #000000; padding:4pt 6pt; text-align:${col.align || (col.key === '__index' || col.key === 'studentCode' ? 'center' : 'left')}; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000; word-wrap:break-word;">${escapeHtml(getAttachmentCellDisplayValue(p, col.key, idx))}</td>`).join('')}</tr>`).join('');
+  return `<div class="a4-page a4-page-attachment" data-page-type="attachment" data-page-idx="${pageIdx}"><div data-doc-region="attachmentHeader" style="text-align:center; margin-bottom:10pt; line-height:1.35; color:#000000;"><div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(agencyName)}</div><div style="font-size:${cfg.fontSizePt}pt; font-weight:bold; color:#000000;">${escapeHtml(title)}</div></div><table style="width:100%; table-layout:fixed; border-collapse:collapse; margin-bottom:14pt; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;"><thead><tr>${headersHtml}</tr></thead><tbody>${rowsHtml}</tbody></table><div data-doc-region="attachmentCheckboxes" style="padding-left:14mm; margin-bottom:18pt; font-size:${cfg.fontSizePt}pt; color:#000000;"><div style="display:flex; align-items:center; gap:12px; margin-bottom:6pt;"><span class="square-checkbox"></span><span>สำเร็จการศึกษาจริง และเป็นวุฒิการศึกษาที่ถูกต้องทุกรายการ จำนวน ............ ราย</span></div><div style="display:flex; align-items:center; gap:12px;"><span class="square-checkbox"></span><span>เป็นเอกสารที่ไม่ถูกต้อง จำนวน ............ ราย (โปรดระบุรายละเอียดในช่องหมายเหตุ)</span></div></div><div data-doc-region="attachmentVerified" style="margin-bottom:22pt; font-size:${cfg.fontSizePt}pt; color:#000000;">ตรวจสอบ และตรวจทานถูกต้องแล้ว</div><div data-doc-region="attachmentSigners" style="display:grid; grid-template-columns:20% 80%; margin-bottom:28pt; font-size:${cfg.fontSizePt}pt; line-height:1.4; color:#000000;"><div></div><div><div style="margin-bottom:16pt;"><div data-att-sign-line="1" data-pl="20%" data-mb="0pt" style="white-space:nowrap;">(ลงชื่อ) .................................................... นายทะเบียน</div><div data-att-sign-line="1" data-pl="calc(20% + 34pt)" data-mb="16pt" style="padding-left:34pt;">(..................................................)</div></div><div><div data-att-sign-line="1" data-pl="20%" data-mb="0pt" style="white-space:nowrap;">(ลงชื่อ) .................................................... หัวหน้าสถานศึกษา</div><div data-att-sign-line="1" data-pl="calc(20% + 34pt)" data-mb="0pt" style="padding-left:34pt;">(..................................................)</div></div></div></div><div data-doc-region="attachmentStampNote" style="text-align:center; font-size:${cfg.fontSizePt}pt; margin-top:20pt; color:#000000;">โปรดประทับตราสถาบันด้วยจึงสมบูรณ์</div></div>`;
 }
 
 function renderFreshPreviewFromTemplate() {
   const tpl = getActiveTemplate();
   if (!tpl) return;
   const pages = [];
-
   if (tpl.category === 'envelope') {
     const schools = getEnvelopeSchoolsList();
-    for (let i = 0; i < schools.length; i += 2) {
-      pages.push(renderEnvelopePageHtml(tpl, fieldValues, schools[i], schools[i + 1] || null, pages.length));
-    }
+    for (let i = 0; i < schools.length; i += 2) pages.push(renderEnvelopePageHtml(tpl, fieldValues, schools[i], schools[i + 1] || null, pages.length));
     document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
-    document.getElementById('previewMetaLabel').textContent =
-      `กระดาษ A4 แนวนอน · ${schools.length} ซอง (ช่องละ 1 โรงเรียน) · ${pages.length} หน้า`;
+    document.getElementById('previewMetaLabel').textContent = `กระดาษ A4 แนวนอน · ${schools.length} ซอง (ช่องละ 1 โรงเรียน) · ${pages.length} หน้า`;
     updateWordEditStatusUI();
     return;
   }
-
   if (tpl.category === 'free') {
-    if (printMode === 'individual' && peopleList.length > 0) {
-      peopleList.forEach((p) => pages.push(renderFreePageHtml(tpl, fieldValues, p, pages.length)));
-    } else {
-      pages.push(renderFreePageHtml(tpl, fieldValues, peopleList[0], pages.length));
-    }
+    if (printMode === 'individual' && peopleList.length > 0) peopleList.forEach((p) => pages.push(renderFreePageHtml(tpl, fieldValues, p, pages.length)));
+    else pages.push(renderFreePageHtml(tpl, fieldValues, peopleList[0], pages.length));
   } else if (printMode === 'individual' && peopleList.length > 0) {
     peopleList.forEach((person) => {
-      pages.push(tpl.category === 'memo'
-        ? renderMemoPageHtml(tpl, fieldValues, person, pages.length)
-        : renderExternalPageHtml(tpl, fieldValues, person, pages.length));
-      if (includeAttachment) {
-        pages.push(renderAttachmentPageHtml(tpl, fieldValues, [person], pages.length));
-      }
+      pages.push(tpl.category === 'memo' ? renderMemoPageHtml(tpl, fieldValues, person, pages.length) : renderExternalPageHtml(tpl, fieldValues, person, pages.length));
+      if (includeAttachment) pages.push(renderAttachmentPageHtml(tpl, fieldValues, [person], pages.length));
     });
   } else {
-    pages.push(tpl.category === 'memo'
-      ? renderMemoPageHtml(tpl, fieldValues, peopleList[0], pages.length)
-      : renderExternalPageHtml(tpl, fieldValues, peopleList[0], pages.length));
-    if (includeAttachment) {
-      pages.push(renderAttachmentPageHtml(tpl, fieldValues, peopleList, pages.length));
-    }
+    pages.push(tpl.category === 'memo' ? renderMemoPageHtml(tpl, fieldValues, peopleList[0], pages.length) : renderExternalPageHtml(tpl, fieldValues, peopleList[0], pages.length));
+    if (includeAttachment) pages.push(renderAttachmentPageHtml(tpl, fieldValues, peopleList, pages.length));
   }
-
   document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
-  document.getElementById('previewMetaLabel').textContent =
-    `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
+  document.getElementById('previewMetaLabel').textContent = `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
   updateWordEditStatusUI();
 }
 
@@ -3146,12 +2692,9 @@ async function loadGarudaDataUrl() {
         const canvas = document.createElement('canvas');
         canvas.width = 220;
         canvas.height = Math.round(220 * (img.naturalHeight / Math.max(1, img.naturalWidth)));
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL('image/png'));
-      } catch {
-        resolve('');
-      }
+      } catch { resolve(''); }
     };
     img.onerror = () => resolve('');
     img.src = GARUDA_SRC;
@@ -3161,19 +2704,9 @@ async function loadGarudaDataUrl() {
 function convertEnvelopePageForWord(pageClone, cfg) {
   const boxes = Array.from(pageClone.querySelectorAll('.envelope-box:not(.envelope-box-empty)'));
   if (boxes.length === 0) return pageClone.innerHTML;
-
   return boxes.map((box, idx) => {
-    const gapRow = idx === 0 && boxes.length > 1
-      ? '<p style="margin:0; font-size:8pt; line-height:0.6cm;">&nbsp;</p>'
-      : '';
-    return `
-      <table style="width:100%; border-collapse:collapse; border:1.5px solid #000000; height:8.6cm; font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt;">
-        <tr style="height:8.6cm;">
-          <td style="border:1.5px solid #000000; padding:6mm 9mm; vertical-align:middle; color:#000000;">
-            ${box.innerHTML}
-          </td>
-        </tr>
-      </table>${gapRow}`;
+    const gapRow = idx === 0 && boxes.length > 1 ? '<p style="margin:0; font-size:8pt; line-height:0.6cm;">&nbsp;</p>' : '';
+    return `<table style="width:100%; border-collapse:collapse; border:1.5px solid #000000; height:8.6cm; font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt;"><tr style="height:8.6cm;"><td style="border:1.5px solid #000000; padding:6mm 9mm; vertical-align:middle; color:#000000;">${box.innerHTML}</td></tr></table>${gapRow}`;
   }).join('\n');
 }
 
@@ -3184,100 +2717,36 @@ async function exportToWordDoc() {
   const isLandscape = tpl.orientation === 'landscape' || tpl.category === 'envelope';
   const garudaDataUrl = await loadGarudaDataUrl();
 
-  const root = document.getElementById('a4PreviewRoot');
-  const clone = root.cloneNode(true);
+  const clone = document.getElementById('a4PreviewRoot').cloneNode(true);
   clone.querySelectorAll('.active-free-line').forEach((el) => el.classList.remove('active-free-line'));
   clone.querySelectorAll('.active-free-cell').forEach((el) => el.classList.remove('active-free-cell'));
-
-  if (garudaDataUrl) {
-    clone.querySelectorAll('img').forEach((img) => {
-      img.setAttribute('src', garudaDataUrl);
-    });
-  }
+  if (garudaDataUrl) clone.querySelectorAll('img').forEach((img) => img.setAttribute('src', garudaDataUrl));
 
   const pages = Array.from(clone.querySelectorAll('.a4-page'));
   const pagesHtml = pages.map((page, idx) => {
     page.removeAttribute('contenteditable');
     page.classList.remove('is-word-editing');
-    page.style.width = '100%';
-    page.style.minHeight = 'auto';
-    page.style.height = 'auto';
-    page.style.padding = '0';
-    page.style.margin = '0';
-    page.style.boxShadow = 'none';
-    page.style.color = '#000000';
-    const bodyContent = page.getAttribute('data-page-type') === 'envelope'
-      ? convertEnvelopePageForWord(page, cfg)
-      : page.innerHTML;
-    const pageBreak = idx < pages.length - 1
-      ? '<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />'
-      : '';
+    page.style.width = '100%'; page.style.minHeight = 'auto'; page.style.height = 'auto';
+    page.style.padding = '0'; page.style.margin = '0'; page.style.boxShadow = 'none'; page.style.color = '#000000';
+    const bodyContent = page.getAttribute('data-page-type') === 'envelope' ? convertEnvelopePageForWord(page, cfg) : page.innerHTML;
+    const pageBreak = idx < pages.length - 1 ? '<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />' : '';
     return `<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">${bodyContent}</div>${pageBreak}`;
   }).join('\n');
 
-  const pageSizeDecl = isLandscape
-    ? 'size: 29.7cm 21cm; mso-page-orientation: landscape;'
-    : 'size: 21cm 29.7cm;';
-
-  const wordHtml = `
-<html xmlns:o="urn:schemas-microsoft-com:office:office"
-      xmlns:w="urn:schemas-microsoft-com:office:word"
-      xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(tpl.shortName || tpl.name)}</title>
-  <!--[if gte mso 9]>
-  <xml>
-    <w:WordDocument>
-      <w:View>Print</w:View>
-      <w:Zoom>100</w:Zoom>
-      <w:DoNotOptimizeForBrowser/>
-    </w:WordDocument>
-  </xml>
-  <![endif]-->
-  <style>
-    @page WordSection1 {
-      ${pageSizeDecl}
-      margin: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm;
-      mso-header-margin: 1.25cm;
-      mso-footer-margin: 1.25cm;
-      mso-paper-source: 0;
-    }
-    div.WordSection1 { page: WordSection1; }
-    body, p, td, th, div, span {
-      font-family: 'TH Sarabun New', 'TH SarabunPSK', 'Sarabun', sans-serif;
-      font-size: ${cfg.fontSizePt}pt;
-      line-height: ${cfg.lineHeight};
-      color: #000000;
-    }
-    .doc-indent, .doc-indent-singleline {
-      text-indent: ${cfg.indentMm}mm;
-    }
-    table { border-collapse: collapse; }
-  </style>
-</head>
-<body>
-  <div class="WordSection1">${pagesHtml}</div>
-</body>
-</html>`;
-
+  const pageSizeDecl = isLandscape ? 'size: 29.7cm 21cm; mso-page-orientation: landscape;' : 'size: 21cm 29.7cm;';
+  const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>${escapeHtml(tpl.shortName || tpl.name)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--><style>@page WordSection1 { ${pageSizeDecl} margin: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm; mso-header-margin: 1.25cm; mso-footer-margin: 1.25cm; mso-paper-source: 0; } div.WordSection1 { page: WordSection1; } body, p, td, th, div, span { font-family: 'TH Sarabun New', 'TH SarabunPSK', 'Sarabun', sans-serif; font-size: ${cfg.fontSizePt}pt; line-height: ${cfg.lineHeight}; color: #000000; } .doc-indent, .doc-indent-singleline { text-indent: ${cfg.indentMm}mm; } table { border-collapse: collapse; }</style></head><body><div class="WordSection1">${pagesHtml}</div></body></html>`;
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const safeName = (tpl.shortName || tpl.name || 'document').replace(/[\\/:*?"<>|]/g, '_');
   a.href = url;
-  a.download = `${safeName}.doc`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  a.download = `${(tpl.shortName || tpl.name || 'document').replace(/[\\/:*?"<>|]/g, '_')}.doc`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
 }
 
 function freezeScreenLinesForPrint() {
   if (printFrozenSnapshots) return;
   const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
   if (pages.length === 0) return;
-
   printFrozenSnapshots = pages.map((p) => p.innerHTML);
 
   pages.forEach((pageEl) => {
@@ -3285,72 +2754,39 @@ function freezeScreenLinesForPrint() {
     const actualScale = Math.max(0.2, pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth));
 
     pageEl.querySelectorAll('p, [data-free-block="1"]').forEach((blk) => {
-      if (blk.closest('table') || blk.querySelector('span[data-jline]') || blk.querySelector('span[data-print-line]')) {
-        return;
-      }
-      const txt = (blk.innerText || '').trim();
-      if (!txt) return;
-
+      if (blk.closest('table') || blk.querySelector('span[data-jline]') || blk.querySelector('span[data-print-line]')) return;
+      if (!(blk.innerText || '').trim()) return;
       const cs = getComputedStyle(blk);
-      const padL = parseFloat(cs.paddingLeft) || 0;
-      const padR = parseFloat(cs.paddingRight) || 0;
-      const indentPx = parseFloat(cs.textIndent) || 0;
-      const fullAvailPx = blk.clientWidth - padL - padR;
-      const firstLineAvailPx = fullAvailPx - indentPx;
-      const fontSizePx = parseFloat(cs.fontSize) || 21.3;
-      const lineJumpThreshold = Math.max(6, fontSizePx * 0.45 * actualScale);
+      const fullAvailPx = blk.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const firstLineAvailPx = fullAvailPx - (parseFloat(cs.textIndent) || 0);
+      const lineJumpThreshold = Math.max(6, (parseFloat(cs.fontSize) || 21.3) * 0.45 * actualScale);
 
       const walker = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, null);
       const textNodes = [];
       let tn;
-      while ((tn = walker.nextNode())) {
-        if (tn.nodeValue && tn.nodeValue.length > 0) textNodes.push(tn);
-      }
+      while ((tn = walker.nextNode())) { if (tn.nodeValue && tn.nodeValue.length > 0) textNodes.push(tn); }
       if (textNodes.length === 0) return;
 
-      const seg = (typeof Intl !== 'undefined' && Intl.Segmenter)
-        ? new Intl.Segmenter('th', { granularity: 'grapheme' })
-        : null;
+      const seg = (typeof Intl !== 'undefined' && Intl.Segmenter) ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
       const graphemes = [];
       textNodes.forEach((node) => {
         const val = node.nodeValue;
-        if (seg) {
-          for (const part of seg.segment(val)) {
-            graphemes.push({ node, start: part.index, end: part.index + part.segment.length, text: part.segment });
-          }
-        } else {
-          let idx = 0;
-          for (const ch of val) {
-            graphemes.push({ node, start: idx, end: idx + ch.length, text: ch });
-            idx += ch.length;
-          }
-        }
+        if (seg) for (const part of seg.segment(val)) graphemes.push({ node, start: part.index, end: part.index + part.segment.length, text: part.segment });
+        else { let idx = 0; for (const ch of val) { graphemes.push({ node, start: idx, end: idx + ch.length, text: ch }); idx += ch.length; } }
       });
 
       const lines = [];
       let curLine = { graphemes: [], hardBreakAfter: false };
       let curTop = null;
       const mr = document.createRange();
-
       for (let i = 0; i < graphemes.length; i++) {
         const g = graphemes[i];
-        if (g.text === '\n' || g.text === '\r') {
-          curLine.hardBreakAfter = true;
-          lines.push(curLine);
-          curLine = { graphemes: [], hardBreakAfter: false };
-          curTop = null;
-          continue;
-        }
-        mr.setStart(g.node, g.start);
-        mr.setEnd(g.node, g.end);
+        if (g.text === '\n' || g.text === '\r') { curLine.hardBreakAfter = true; lines.push(curLine); curLine = { graphemes: [], hardBreakAfter: false }; curTop = null; continue; }
+        mr.setStart(g.node, g.start); mr.setEnd(g.node, g.end);
         const rect = mr.getBoundingClientRect();
         if (rect.height > 1 && rect.width > 0.1) {
           if (curTop === null) curTop = rect.top;
-          else if ((rect.top - curTop) > lineJumpThreshold) {
-            lines.push(curLine);
-            curLine = { graphemes: [], hardBreakAfter: false };
-            curTop = rect.top;
-          }
+          else if ((rect.top - curTop) > lineJumpThreshold) { lines.push(curLine); curLine = { graphemes: [], hardBreakAfter: false }; curTop = rect.top; }
         }
         curLine.graphemes.push(g);
       }
@@ -3359,37 +2795,21 @@ function freezeScreenLinesForPrint() {
 
       const specs = lines.map((line, idx) => {
         const gs = line.graphemes.slice();
-        if (idx > 0 && !lines[idx - 1].hardBreakAfter) {
-          while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[0].text)) gs.shift();
-        }
+        if (idx > 0 && !lines[idx - 1].hardBreakAfter) while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[0].text)) gs.shift();
         while (gs.length > 0 && /^[\s\u00a0]+$/.test(gs[gs.length - 1].text)) gs.pop();
         const addBrAfter = (!line.hardBreakAfter && idx < lines.length - 1);
         if (gs.length === 0) return { valid: false, addBrAfter };
-
-        const firstG = gs[0];
-        const lastG = gs[gs.length - 1];
+        const firstG = gs[0], lastG = gs[gs.length - 1];
         let tightenPt = 0;
         const lr = document.createRange();
-        lr.setStart(firstG.node, firstG.start);
-        lr.setEnd(lastG.node, lastG.end);
+        lr.setStart(firstG.node, firstG.start); lr.setEnd(lastG.node, lastG.end);
         const rects = Array.from(lr.getClientRects()).filter((rt) => rt.width > 0.1 && rt.height > 1);
         if (rects.length > 0 && gs.length > 1) {
           const lineW = (Math.max(...rects.map((rt) => rt.right)) - Math.min(...rects.map((rt) => rt.left))) / actualScale;
           const targetW = (idx === 0) ? firstLineAvailPx : fullAvailPx;
-          if (lineW > targetW - 1.5) {
-            const overPx = lineW - (targetW - 1.5);
-            tightenPt = Math.max(-0.5, Math.round((-(overPx / (gs.length - 1)) * 0.75) * 1000) / 1000);
-          }
+          if (lineW > targetW - 1.5) tightenPt = Math.max(-0.5, Math.round((-((lineW - (targetW - 1.5)) / (gs.length - 1)) * 0.75) * 1000) / 1000);
         }
-        return {
-          valid: true,
-          startNode: firstG.node,
-          startOffset: firstG.start,
-          endNode: lastG.node,
-          endOffset: lastG.end,
-          tightenPt,
-          addBrAfter
-        };
+        return { valid: true, startNode: firstG.node, startOffset: firstG.start, endNode: lastG.node, endOffset: lastG.end, tightenPt, addBrAfter };
       });
 
       for (let i = specs.length - 1; i >= 0; i--) {
@@ -3397,20 +2817,14 @@ function freezeScreenLinesForPrint() {
         if (!sp.valid) continue;
         try {
           const r = document.createRange();
-          r.setStart(sp.startNode, sp.startOffset);
-          r.setEnd(sp.endNode, sp.endOffset);
-          const frag = r.extractContents();
+          r.setStart(sp.startNode, sp.startOffset); r.setEnd(sp.endNode, sp.endOffset);
           const span = document.createElement('span');
           span.setAttribute('data-print-line', '1');
           span.style.whiteSpace = 'nowrap';
           if (sp.tightenPt < 0) span.style.letterSpacing = `${sp.tightenPt}pt`;
-          span.appendChild(frag);
+          span.appendChild(r.extractContents());
           r.insertNode(span);
-          if (sp.addBrAfter) {
-            const br = document.createElement('br');
-            br.setAttribute('data-print-br', '1');
-            span.after(br);
-          }
+          if (sp.addBrAfter) { const br = document.createElement('br'); br.setAttribute('data-print-br', '1'); span.after(br); }
         } catch { /* ignore */ }
       }
     });
@@ -3419,11 +2833,8 @@ function freezeScreenLinesForPrint() {
 
 function unfreezeScreenLinesAfterPrint() {
   if (!printFrozenSnapshots) return;
-  const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
-  pages.forEach((p, idx) => {
-    if (printFrozenSnapshots[idx] !== undefined) {
-      p.innerHTML = printFrozenSnapshots[idx];
-    }
+  Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page')).forEach((p, idx) => {
+    if (printFrozenSnapshots[idx] !== undefined) p.innerHTML = printFrozenSnapshots[idx];
   });
   printFrozenSnapshots = null;
 }
@@ -3441,41 +2852,29 @@ function printPdf() {
   }
   freezeScreenLinesForPrint();
   window.print();
-  setTimeout(() => {
-    unfreezeScreenLinesAfterPrint();
-    if (wasEditing) updateWordEditStatusUI();
-  }, 300);
+  setTimeout(() => { unfreezeScreenLinesAfterPrint(); if (wasEditing) updateWordEditStatusUI(); }, 300);
 }
 
 function renderPreview(forceFresh = false, ignoreSaved = false) {
   const tpl = getActiveTemplate();
   if (!tpl) return;
-
-  const savedHtml = (!forceFresh && !ignoreSaved)
-    ? (tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html || '')
-    : '';
-
+  const savedHtml = (!forceFresh && !ignoreSaved) ? (tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html || '') : '';
   if (savedHtml) {
     const root = document.getElementById('a4PreviewRoot');
     root.innerHTML = savedHtml;
     isManualLayoutActive = true;
     const totalPages = root.querySelectorAll('.a4-page').length;
-    document.getElementById('previewMetaLabel').textContent =
-      `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
+    document.getElementById('previewMetaLabel').textContent = `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
     updateWordEditStatusUI();
     return;
   }
-
   isManualLayoutActive = false;
   renderFreshPreviewFromTemplate();
-
   if (!forceFresh && tpl.customLineStyles && Object.keys(tpl.customLineStyles).length > 0) {
     const root = document.getElementById('a4PreviewRoot');
     Object.keys(tpl.customLineStyles).forEach((slot) => {
       const el = root.querySelector(`[data-slot="${slot}"]`);
-      if (el && tpl.customLineStyles[slot]) {
-        el.setAttribute('style', tpl.customLineStyles[slot]);
-      }
+      if (el && tpl.customLineStyles[slot]) el.setAttribute('style', tpl.customLineStyles[slot]);
     });
   }
 }
@@ -3485,9 +2884,7 @@ function renderPreview(forceFresh = false, ignoreSaved = false) {
 // ==========================================
 
 function getWorkGroups() {
-  return (siteConfig && Array.isArray(siteConfig.workGroups) && siteConfig.workGroups.length > 0)
-    ? siteConfig.workGroups
-    : DEFAULT_WORK_GROUPS;
+  return (siteConfig && Array.isArray(siteConfig.workGroups) && siteConfig.workGroups.length > 0) ? siteConfig.workGroups : DEFAULT_WORK_GROUPS;
 }
 
 function getWorkGroupById(wgId) {
@@ -3496,83 +2893,50 @@ function getWorkGroupById(wgId) {
 }
 
 function getTemplatesInWorkGroup(wgId) {
-  const list = templates.filter((t) => (t.workGroupId || 'work-qualification') === wgId);
-  return list;
+  return templates.filter((t) => (t.workGroupId || 'work-qualification') === wgId);
 }
 
 function renderWorkGroupDropdowns() {
   const groups = getWorkGroups();
-  const optionsHtml = groups
-    .map((w) => `<option value="${escapeHtml(w.id)}">${escapeHtml((w.icon || '📁') + ' ' + w.name)}</option>`)
-    .join('');
-
+  const optionsHtml = groups.map((w) => `<option value="${escapeHtml(w.id)}">${escapeHtml((w.icon || '📁') + ' ' + w.name)}</option>`).join('');
   const wgSelect = document.getElementById('workGroupSelect');
   if (wgSelect) {
     wgSelect.innerHTML = optionsHtml;
-    if (!groups.some((w) => w.id === activeWorkGroupId)) {
-      activeWorkGroupId = groups[0].id;
-    }
+    if (!groups.some((w) => w.id === activeWorkGroupId)) activeWorkGroupId = groups[0].id;
     wgSelect.value = activeWorkGroupId;
   }
-
   const newTplWg = document.getElementById('newTplWorkGroup');
-  if (newTplWg) {
-    newTplWg.innerHTML = optionsHtml;
-    newTplWg.value = activeWorkGroupId;
-  }
-
+  if (newTplWg) { newTplWg.innerHTML = optionsHtml; newTplWg.value = activeWorkGroupId; }
   const btnWgSelect = document.getElementById('btnTargetWgSelect');
-  if (btnWgSelect) {
-    btnWgSelect.innerHTML = optionsHtml;
-  }
+  if (btnWgSelect) btnWgSelect.innerHTML = optionsHtml;
 }
 
 function renderTemplateDropdown() {
   const select = document.getElementById('templateSelect');
   const btnSelect = document.getElementById('btnTargetTplSelect');
   const filtered = getTemplatesInWorkGroup(activeWorkGroupId);
-
   if (select) {
-    if (filtered.length === 0) {
-      select.innerHTML = '<option value="">(ยังไม่มีเอกสารในงานนี้ — แอดมินเพิ่มได้ในจัดการฟอร์ม)</option>';
-    } else {
-      select.innerHTML = filtered
-        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`)
-        .join('');
-      if (filtered.some((t) => t.id === activeTemplateId)) {
-        select.value = activeTemplateId;
-      }
+    if (filtered.length === 0) select.innerHTML = '<option value="">(ยังไม่มีเอกสารในงานนี้ — แอดมินเพิ่มได้ในจัดการฟอร์ม)</option>';
+    else {
+      select.innerHTML = filtered.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+      if (filtered.some((t) => t.id === activeTemplateId)) select.value = activeTemplateId;
     }
   }
   if (btnSelect) {
-    btnSelect.innerHTML = templates
-      .map((t) => {
-        const wg = getWorkGroupById(t.workGroupId);
-        return `<option value="${escapeHtml(t.id)}">[${escapeHtml(wg.name)}] ${escapeHtml(t.shortName || t.name)}</option>`;
-      })
-      .join('');
+    btnSelect.innerHTML = templates.map((t) => `<option value="${escapeHtml(t.id)}">[${escapeHtml(getWorkGroupById(t.workGroupId).name)}] ${escapeHtml(t.shortName || t.name)}</option>`).join('');
   }
 }
 
 function selectWorkGroup(wgId) {
-  const groups = getWorkGroups();
-  if (!groups.some((w) => w.id === wgId)) return;
+  if (!getWorkGroups().some((w) => w.id === wgId)) return;
   activeWorkGroupId = wgId;
   const wgSelect = document.getElementById('workGroupSelect');
   if (wgSelect) wgSelect.value = wgId;
-
   renderTemplateDropdown();
   const inGroup = getTemplatesInWorkGroup(wgId);
-  if (inGroup.length > 0) {
-    selectTemplate(inGroup[0].id);
-  } else {
-    document.getElementById('a4PreviewRoot').innerHTML = `
-      <div class="a4-page a4-page-external flex items-center justify-center text-center p-10">
-        <div class="space-y-2 text-slate-500">
-          <div class="text-lg font-bold">ยังไม่มีเอกสารในงาน "${escapeHtml(getWorkGroupById(wgId).name)}"</div>
-          <div class="text-sm">แอดมินสามารถกดปุ่ม <b>"+ งาน/เอกสาร"</b> หรือ <b>"จัดการฟอร์ม (.json)"</b> เพื่อสร้างแบบฟอร์มใหม่ในงานนี้ได้เลยครับ</div>
-        </div>
-      </div>`;
+  if (inGroup.length > 0) selectTemplate(inGroup[0].id);
+  else {
+    document.getElementById('a4PreviewRoot').innerHTML = `<div class="a4-page a4-page-external flex items-center justify-center text-center p-10"><div class="space-y-2 text-slate-500"><div class="text-lg font-bold">ยังไม่มีเอกสารในงาน "${escapeHtml(getWorkGroupById(wgId).name)}"</div><div class="text-sm">แอดมินสามารถกดปุ่ม <b>"+ งาน/เอกสาร"</b> หรือ <b>"จัดการฟอร์ม (.json)"</b> เพื่อสร้างแบบฟอร์มใหม่ในงานนี้ได้เลยครับ</div></div></div>`;
   }
 }
 
@@ -3580,26 +2944,15 @@ function renderDynamicFields() {
   const tpl = getActiveTemplate();
   const container = document.getElementById('dynamicFieldsContainer');
   if (!tpl || !container) return;
-
   const isEnvelope = tpl.category === 'envelope';
   document.getElementById('bodyEditorWrap')?.classList.toggle('hidden', isEnvelope);
   document.getElementById('standardPrintOptions')?.classList.toggle('hidden', isEnvelope);
   document.getElementById('envelopeOptionsRow')?.classList.toggle('hidden', !isEnvelope);
 
-  container.innerHTML = (tpl.fields || []).map((f) => {
-    if (f.type === 'textarea') {
-      return `
-        <div>
-          <label class="block text-[11px] font-medium text-slate-700 mb-1">${escapeHtml(f.label)}</label>
-          <textarea data-field-key="${escapeHtml(f.key)}" rows="2" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></textarea>
-        </div>`;
-    }
-    return `
-      <div>
-        <label class="block text-[11px] font-medium text-slate-700 mb-1">${escapeHtml(f.label)}</label>
-        <input data-field-key="${escapeHtml(f.key)}" type="text" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" />
-      </div>`;
-  }).join('');
+  container.innerHTML = (tpl.fields || []).map((f) => f.type === 'textarea'
+    ? `<div><label class="block text-[11px] font-medium text-slate-700 mb-1">${escapeHtml(f.label)}</label><textarea data-field-key="${escapeHtml(f.key)}" rows="2" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"></textarea></div>`
+    : `<div><label class="block text-[11px] font-medium text-slate-700 mb-1">${escapeHtml(f.label)}</label><input data-field-key="${escapeHtml(f.key)}" type="text" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600" /></div>`
+  ).join('');
 
   container.querySelectorAll('[data-field-key]').forEach((el) => {
     const key = el.getAttribute('data-field-key');
@@ -3612,21 +2965,13 @@ function renderDynamicFields() {
       }
       setFormSaveStatus('dirty');
       if (tpl.category === 'envelope') {
-        if (isManualLayoutActive || isWordEditMode) {
-          document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="envelope"]').forEach((p) => {
-            updatePage1DataFromSidebar(p, tpl, fieldValues, peopleList[0]);
-          });
-        } else {
-          renderFreshPreviewFromTemplate();
-        }
+        if (isManualLayoutActive || isWordEditMode) document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="envelope"]').forEach((p) => updatePage1DataFromSidebar(p, tpl, fieldValues, peopleList[0]));
+        else renderFreshPreviewFromTemplate();
       } else if (isManualLayoutActive || isWordEditMode) {
         document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p, idx) => {
-          const person = printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0];
-          updatePage1DataFromSidebar(p, tpl, fieldValues, person);
+          updatePage1DataFromSidebar(p, tpl, fieldValues, printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0]);
         });
-      } else {
-        renderFreshPreviewFromTemplate();
-      }
+      } else renderFreshPreviewFromTemplate();
     });
   });
 }
@@ -3634,7 +2979,6 @@ function renderDynamicFields() {
 function selectTemplate(tplId) {
   const tpl = templates.find((t) => t.id === tplId) || templates[0];
   if (!tpl) return;
-
   activeTemplateId = tpl.id;
   if (tpl.workGroupId && tpl.workGroupId !== activeWorkGroupId) {
     activeWorkGroupId = tpl.workGroupId;
@@ -3642,35 +2986,25 @@ function selectTemplate(tplId) {
     if (wgSelect) wgSelect.value = activeWorkGroupId;
     renderTemplateDropdown();
   }
-
   const select = document.getElementById('templateSelect');
   if (select) select.value = tpl.id;
 
-  lastActiveBlockEl = null;
-  lastActiveTableCellEl = null;
-
+  lastActiveBlockEl = null; lastActiveTableCellEl = null;
   workingLayoutConfig = getTemplateLayoutConfig(tpl);
   applyLayoutStylesToDocument(workingLayoutConfig);
   syncLayoutPanelInputs();
 
   fieldValues = {};
-  (tpl.fields || []).forEach((f) => {
-    fieldValues[f.key] = f.defaultValue ?? '';
-  });
-
+  (tpl.fields || []).forEach((f) => { fieldValues[f.key] = f.defaultValue ?? ''; });
   includeAttachment = Boolean(tpl.includeAttachmentList);
   includeCopyStamp = Boolean(tpl.includeCopyStampDefault);
-  const attChk = document.getElementById('includeAttachmentChk');
-  const copyChk = document.getElementById('includeCopyStampChk');
-  if (attChk) attChk.checked = includeAttachment;
-  if (copyChk) copyChk.checked = includeCopyStamp;
+  const attChk = document.getElementById('includeAttachmentChk'); if (attChk) attChk.checked = includeAttachment;
+  const copyChk = document.getElementById('includeCopyStampChk'); if (copyChk) copyChk.checked = includeCopyStamp;
 
   autoBodySync = true;
-  const autoChk = document.getElementById('autoBodySyncChk');
-  if (autoChk) autoChk.checked = true;
+  const autoChk = document.getElementById('autoBodySyncChk'); if (autoChk) autoChk.checked = true;
   customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
-  const bodyArea = document.getElementById('customBodyTextarea');
-  if (bodyArea) bodyArea.value = customBodyText;
+  const bodyArea = document.getElementById('customBodyTextarea'); if (bodyArea) bodyArea.value = customBodyText;
 
   const savedAt = getSavedPagesMap()[tpl.id]?.savedAt;
   const hasSaved = Boolean(tpl.savedFormHtml || getSavedPagesMap()[tpl.id]?.html);
@@ -3680,57 +3014,86 @@ function selectTemplate(tplId) {
   renderPeoplePreview();
   renderPreview(false, false);
 
-  if (hasSaved) {
-    setFormSaveStatus('saved', savedAt ? `🔒 ล็อคฟอร์มที่บันทึกแล้ว (${savedAt})` : '🔒 ล็อคฟอร์มที่บันทึกแล้ว');
-  } else {
-    setFormSaveStatus('ready', '🔓 จัดอิสระทั้งหน้า (กด "💾 บันทึกฟอร์ม" เพื่อล็อค)');
-  }
+  if (hasSaved) setFormSaveStatus('saved', savedAt ? `🔒 ล็อคฟอร์มที่บันทึกแล้ว (${savedAt})` : '🔒 ล็อคฟอร์มที่บันทึกแล้ว');
+  else setFormSaveStatus('ready', '🔓 จัดอิสระทั้งหน้า (กด "💾 บันทึกฟอร์ม" เพื่อล็อค)');
   setDataApplyStatus('');
   updateWordCharStatusUI(null);
-
-  if (isAdminMode) {
-    renderAdminColumnsList();
-  }
+  if (isAdminMode) renderAdminColumnsList();
 }
 
 // ==========================================
-// 6. ตารางรายชื่อ Excel (Modal + นำเข้า/ส่งออก)
+// 6. ตารางรายชื่อ Excel + Auto-Detect + Mapping
 // ==========================================
 
 function createEmptyRow() {
   return {
-    prefix: '',
-    firstName: '',
-    lastName: '',
-    recipient: '',
-    subject: '',
-    studentCode: '',
-    qualification: '',
-    graduationYear: '',
-    previousSchool: '',
-    schoolAddress: '',
-    schoolPhone: '',
-    note: '',
-    customData: {}
+    prefix: '', firstName: '', lastName: '', recipient: '', subject: '',
+    studentCode: '', qualification: '', graduationYear: '', previousSchool: '',
+    schoolAddress: '', schoolPhone: '', note: '', customData: {}, rawRow: {}
   };
 }
 
 function getRowCellValue(person, colKey) {
   if (!person) return '';
-  const isStandard = MASTER_COLUMNS.some((c) => c.key === colKey);
-  if (isStandard) return person[colKey] || '';
+  if (MASTER_COLUMNS.some((c) => c.key === colKey)) return person[colKey] || '';
   return (person.customData && person.customData[colKey]) || '';
 }
 
 function setRowCellValue(person, colKey, value) {
   if (!person) return;
-  const isStandard = MASTER_COLUMNS.some((c) => c.key === colKey);
-  if (isStandard) {
-    person[colKey] = value;
-  } else {
-    if (!person.customData) person.customData = {};
-    person.customData[colKey] = value;
-  }
+  if (MASTER_COLUMNS.some((c) => c.key === colKey)) person[colKey] = value;
+  else { if (!person.customData) person.customData = {}; person.customData[colKey] = value; }
+}
+
+function guessSystemKeyFromHeader(hdr) {
+  const h = String(hdr || '').trim();
+  if (!h || h === 'ที่' || h === 'ลำดับ' || h === '#') return '__skip';
+  if (/^คำนำหน้า/.test(h)) return 'prefix';
+  if (/^ชื่อ-?นามสกุล|^ชื่อ\s*-?\s*สกุล/.test(h)) return '__fullName';
+  if (/สถานศึกษา|โรงเรียน/.test(h) && !/ที่อยู่|เบอร์|โทร/.test(h)) return 'previousSchool';
+  if (/^ที่อยู่/.test(h)) return 'schoolAddress';
+  if (/เบอร์|โทร/.test(h)) return 'schoolPhone';
+  if (/^ชื่อ/.test(h)) return 'firstName';
+  if (/^นามสกุล|^สกุล/.test(h)) return 'lastName';
+  if (/^เรียน/.test(h)) return 'recipient';
+  if (/^เรื่อง/.test(h)) return 'subject';
+  if (/^รหัส/.test(h)) return 'studentCode';
+  if (/^วุฒิ|^ระดับ/.test(h)) return 'qualification';
+  if (/^ปี/.test(h)) return 'graduationYear';
+  if (/^หมายเหตุ/.test(h)) return 'note';
+  return `__custom:${h}`;
+}
+
+function mapRawRowToPerson(raw, tpl) {
+  const item = createEmptyRow();
+  item.rawRow = {};
+  const colMap = (tpl && tpl.excelColumnMap) || {};
+  const tplCols = (tpl && tpl.tableColumns) || MASTER_COLUMNS;
+
+  Object.keys(raw).forEach((hdr) => {
+    const h = hdr.trim();
+    const val = String(raw[hdr] ?? '').trim();
+    if (!h) return;
+    item.rawRow[h] = val;
+    item.customData[h] = val;
+
+    let targetKey = colMap[h] || guessSystemKeyFromHeader(h);
+    if (targetKey === '__skip') return;
+
+    if (targetKey === '__fullName') {
+      const sp = splitThaiFullName(val);
+      if (!item.prefix) item.prefix = sp.prefix;
+      if (!item.firstName) item.firstName = sp.firstName;
+      if (!item.lastName) item.lastName = sp.lastName;
+    } else if (targetKey.startsWith('__custom:')) {
+      const customKey = targetKey.slice('__custom:'.length);
+      const matchedCol = tplCols.find((c) => c.label === customKey || c.key === customKey);
+      setRowCellValue(item, matchedCol ? matchedCol.key : customKey, val);
+    } else {
+      setRowCellValue(item, targetKey, val);
+    }
+  });
+  return item;
 }
 
 function renderPeoplePreview() {
@@ -3738,26 +3101,14 @@ function renderPeoplePreview() {
   const box = document.getElementById('peoplePreviewBox');
   if (summary) summary.textContent = `${peopleList.length} รายชื่อ`;
   if (!box) return;
-
   if (peopleList.length === 0) {
     box.innerHTML = '<div class="p-3 text-center text-xs text-slate-400">ยังไม่มีรายชื่อ — คลิกเพื่อกรอกหรือเลือกไฟล์ Excel</div>';
     return;
   }
-
   box.innerHTML = peopleList.map((p, idx) => {
-    const fullName = getPersonFullName(p) || p.previousSchool || '(ไม่ระบุชื่อ)';
-    const subParts = [
-      p.studentCode ? `รหัส ${p.studentCode}` : '',
-      p.previousSchool || '',
-      p.schoolPhone || ''
-    ].filter(Boolean).join(' · ');
-    return `
-      <div class="px-2.5 py-1.5 text-xs flex items-center justify-between gap-2 hover:bg-blue-50/50">
-        <div class="min-w-0">
-          <div class="font-medium text-slate-800 truncate">${idx + 1}. ${escapeHtml(fullName).replace(/&nbsp;/g, ' ')}</div>
-          ${subParts ? `<div class="text-[11px] text-slate-500 truncate">${escapeHtml(subParts).replace(/&nbsp;/g, ' ')}</div>` : ''}
-        </div>
-      </div>`;
+    const fullName = getPersonFullName(p) || p.previousSchool || p.recipient || '(ไม่ระบุชื่อ)';
+    const subParts = [p.studentCode ? `รหัส ${p.studentCode}` : '', p.previousSchool || '', p.recipient || '', p.schoolPhone || ''].filter(Boolean).join(' · ');
+    return `<div class="px-2.5 py-1.5 text-xs flex items-center justify-between gap-2 hover:bg-blue-50/50"><div class="min-w-0"><div class="font-medium text-slate-800 truncate">${idx + 1}. ${escapeHtml(fullName).replace(/&nbsp;/g, ' ')}</div>${subParts ? `<div class="text-[11px] text-slate-500 truncate">${escapeHtml(subParts).replace(/&nbsp;/g, ' ')}</div>` : ''}</div></div>`;
   }).join('');
 }
 
@@ -3765,10 +3116,7 @@ function updateExcelRowCount() {
   const el = document.getElementById('excelModalRowCount');
   const badge = document.getElementById('excelUnsavedBadge');
   if (el) el.textContent = `จำนวนทั้งหมด ${draftPeopleList.length} แถว`;
-  if (badge) {
-    if (excelHasUnsavedChanges) badge.classList.remove('hidden');
-    else badge.classList.add('hidden');
-  }
+  if (badge) badge.classList.toggle('hidden', !excelHasUnsavedChanges);
 }
 
 function renderFullExcelTable() {
@@ -3778,101 +3126,55 @@ function renderFullExcelTable() {
   const tbody = document.getElementById('fullExcelBody');
   if (!thead || !tbody) return;
 
-  thead.innerHTML = `
-    <tr>
-      <th class="border border-slate-300 px-2 py-2 text-center w-12 text-xs font-bold">#</th>
-      ${cols.map((c) => `<th class="border border-slate-300 px-2.5 py-2 text-left text-xs font-bold whitespace-nowrap">${escapeHtml(c.label)}</th>`).join('')}
-      <th class="border border-slate-300 px-2 py-2 text-center w-14 text-xs font-bold">ลบ</th>
-    </tr>
-  `;
-
-  tbody.innerHTML = draftPeopleList.map((person, rIdx) => `
-    <tr class="hover:bg-slate-50">
-      <td class="border border-slate-200 text-center text-xs text-slate-500 font-mono bg-slate-50">${rIdx + 1}</td>
-      ${cols.map((col, cIdx) => `
-        <td class="border border-slate-200 p-0">
-          <input type="text" data-row="${rIdx}" data-col="${cIdx}" data-key="${escapeHtml(col.key)}" />
-        </td>`).join('')}
-      <td class="border border-slate-200 text-center p-1">
-        <button type="button" data-del-row="${rIdx}" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded font-bold cursor-pointer" title="ลบแถวนี้">&times;</button>
-      </td>
-    </tr>
-  `).join('');
+  thead.innerHTML = `<tr><th class="border border-slate-300 px-2 py-2 text-center w-12 text-xs font-bold">#</th>${cols.map((c) => `<th class="border border-slate-300 px-2.5 py-2 text-left text-xs font-bold whitespace-nowrap">${escapeHtml(c.label)}</th>`).join('')}<th class="border border-slate-300 px-2 py-2 text-center w-14 text-xs font-bold">ลบ</th></tr>`;
+  tbody.innerHTML = draftPeopleList.map((person, rIdx) => `<tr class="hover:bg-slate-50"><td class="border border-slate-200 text-center text-xs text-slate-500 font-mono bg-slate-50">${rIdx + 1}</td>${cols.map((col, cIdx) => `<td class="border border-slate-200 p-0"><input type="text" data-row="${rIdx}" data-col="${cIdx}" data-key="${escapeHtml(col.key)}" /></td>`).join('')}<td class="border border-slate-200 text-center p-1"><button type="button" data-del-row="${rIdx}" class="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded font-bold cursor-pointer" title="ลบแถวนี้">&times;</button></td></tr>`).join('');
 
   tbody.querySelectorAll('input').forEach((inp) => {
     const rIdx = parseInt(inp.getAttribute('data-row'), 10);
     const key = inp.getAttribute('data-key');
     inp.value = getRowCellValue(draftPeopleList[rIdx], key);
-
-    inp.addEventListener('input', () => {
-      setRowCellValue(draftPeopleList[rIdx], key, inp.value);
-      excelHasUnsavedChanges = true;
-      updateExcelRowCount();
-    });
-
+    inp.addEventListener('input', () => { setRowCellValue(draftPeopleList[rIdx], key, inp.value); excelHasUnsavedChanges = true; updateExcelRowCount(); });
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         const cIdx = parseInt(inp.getAttribute('data-col'), 10);
-        if (rIdx === draftPeopleList.length - 1) {
-          draftPeopleList.push(createEmptyRow());
-          excelHasUnsavedChanges = true;
-          renderFullExcelTable();
-        }
-        const nextInp = tbody.querySelector(`input[data-row="${rIdx + 1}"][data-col="${cIdx}"]`);
-        if (nextInp) nextInp.focus();
+        if (rIdx === draftPeopleList.length - 1) { draftPeopleList.push(createEmptyRow()); excelHasUnsavedChanges = true; renderFullExcelTable(); }
+        tbody.querySelector(`input[data-row="${rIdx + 1}"][data-col="${cIdx}"]`)?.focus();
       }
     });
   });
 
   tbody.querySelectorAll('[data-del-row]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const idx = parseInt(btn.getAttribute('data-del-row'), 10);
-      draftPeopleList.splice(idx, 1);
+      draftPeopleList.splice(parseInt(btn.getAttribute('data-del-row'), 10), 1);
       if (draftPeopleList.length === 0) draftPeopleList.push(createEmptyRow());
-      excelHasUnsavedChanges = true;
-      renderFullExcelTable();
+      excelHasUnsavedChanges = true; renderFullExcelTable();
     });
   });
-
   updateExcelRowCount();
 }
 
 function openExcelModal() {
   const tpl = getActiveTemplate();
   draftPeopleList = JSON.parse(JSON.stringify(peopleList.length > 0 ? peopleList : [createEmptyRow()]));
-  excelHasUnsavedChanges = false;
-  excelModalOpen = true;
+  excelHasUnsavedChanges = false; excelModalOpen = true;
   document.getElementById('excelModalTplName').textContent = tpl ? (tpl.shortName || tpl.name) : '';
   renderFullExcelTable();
   const modal = document.getElementById('excelModal');
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
 }
 
 function closeExcelModal(force = false) {
-  if (!force && excelHasUnsavedChanges) {
-    if (!confirm('มีการแก้ไขรายชื่อที่ยังไม่ได้บันทึก ต้องการปิดหน้าต่างโดยไม่บันทึกใช่หรือไม่?')) {
-      return;
-    }
-  }
+  if (!force && excelHasUnsavedChanges && !confirm('มีการแก้ไขรายชื่อที่ยังไม่ได้บันทึก ต้องการปิดหน้าต่างโดยไม่บันทึกใช่หรือไม่?')) return;
   excelModalOpen = false;
   const modal = document.getElementById('excelModal');
-  modal.classList.add('hidden');
-  modal.classList.remove('flex');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
 }
 
 function saveExcelModalChanges() {
-  const cleaned = draftPeopleList.filter((row) => {
-    const stdHasVal = MASTER_COLUMNS.some((c) => String(row[c.key] || '').trim() !== '');
-    const customHasVal = row.customData && Object.values(row.customData).some((v) => String(v || '').trim() !== '');
-    return stdHasVal || customHasVal;
-  });
+  const cleaned = draftPeopleList.filter((row) => MASTER_COLUMNS.some((c) => String(row[c.key] || '').trim() !== '') || (row.customData && Object.values(row.customData).some((v) => String(v || '').trim() !== '')));
   peopleList = cleaned.length > 0 ? cleaned : [createEmptyRow()];
-  savePeopleLocal();
-  renderPeoplePreview();
-  excelHasUnsavedChanges = false;
-  closeExcelModal(true);
+  savePeopleLocal(); renderPeoplePreview(); excelHasUnsavedChanges = false; closeExcelModal(true);
   setDataApplyStatus(`🟡 บันทึกรายชื่อในตารางแล้ว (${peopleList.length} รายชื่อ) — กด "📥 นำเข้าข้อมูลลงฟอร์ม" เพื่อเติมลงกระดาษ`, true);
 }
 
@@ -3880,84 +3182,41 @@ function splitThaiFullName(fullText) {
   const s = String(fullText || '').trim().replace(/\s+/g, ' ');
   if (!s) return { prefix: '', firstName: '', lastName: '' };
   const prefixes = ['ว่าที่ร้อยตรี', 'ว่าที่ ร.ต.', 'เด็กหญิง', 'เด็กชาย', 'นางสาว', 'ด.ญ.', 'ด.ช.', 'นาย', 'นาง', 'น.ส.'];
-  let prefix = '';
-  let rest = s;
-  for (const p of prefixes) {
-    if (rest.startsWith(p)) {
-      prefix = p;
-      rest = rest.slice(p.length).trim();
-      break;
-    }
-  }
+  let prefix = '', rest = s;
+  for (const p of prefixes) { if (rest.startsWith(p)) { prefix = p; rest = rest.slice(p.length).trim(); break; } }
   const parts = rest.split(' ').filter(Boolean);
-  return {
-    prefix,
-    firstName: parts[0] || '',
-    lastName: parts.slice(1).join(' ')
-  };
+  return { prefix, firstName: parts[0] || '', lastName: parts.slice(1).join(' ') };
 }
 
-function handleExcelFileUpload(file, applyDirectly = true) {
-  if (!file || typeof XLSX === 'undefined') {
-    alert('ไม่พบไลบรารีอ่านไฟล์ Excel (SheetJS)');
-    return;
-  }
+function handleExcelFileUpload(file, applyDirectly = true, onHeadersLoaded = null) {
+  if (!file || typeof XLSX === 'undefined') { alert('ไม่พบไลบรารีอ่านไฟล์ Excel (SheetJS)'); return; }
   const reader = new FileReader();
   reader.onload = (evt) => {
     try {
-      const data = new Uint8Array(evt.target.result);
-      const wb = XLSX.read(data, { type: 'array' });
-      const firstSheet = wb.SheetNames[0];
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
-      if (!Array.isArray(rows) || rows.length === 0) {
-        alert('ไม่พบข้อมูลในไฟล์ Excel');
-        return;
-      }
+      const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      if (!Array.isArray(rows) || rows.length === 0) { alert('ไม่พบข้อมูลในไฟล์ Excel'); return; }
+
+      const headersFound = [];
+      rows.forEach((raw) => Object.keys(raw).forEach((k) => { const tk = k.trim(); if (tk && !headersFound.includes(tk)) headersFound.push(tk); }));
+      lastExcelHeaders = headersFound;
+      saveExcelHeadersLocal();
 
       const tpl = getActiveTemplate();
-      const tplCols = (tpl && tpl.tableColumns) || MASTER_COLUMNS;
-      const imported = rows.map((raw) => {
-        const item = createEmptyRow();
-        Object.keys(raw).forEach((hdr) => {
-          const h = hdr.trim();
-          const val = String(raw[hdr] ?? '').trim();
-          if (!h || h === 'ที่' || h === 'ลำดับ' || h === '#') return;
-
-          if (/^คำนำหน้า/.test(h)) item.prefix = val;
-          else if (/^ชื่อ-?นามสกุล|^ชื่อ\s*-?\s*สกุล/.test(h)) {
-            const sp = splitThaiFullName(val);
-            if (!item.prefix) item.prefix = sp.prefix;
-            if (!item.firstName) item.firstName = sp.firstName;
-            if (!item.lastName) item.lastName = sp.lastName;
-          } else if (/^ชื่อ/.test(h)) item.firstName = val;
-          else if (/^นามสกุล|^สกุล/.test(h)) item.lastName = val;
-          else if (/^เรียน/.test(h)) item.recipient = val;
-          else if (/^เรื่อง/.test(h)) item.subject = val;
-          else if (/^รหัส/.test(h)) item.studentCode = val;
-          else if (/^วุฒิ|^ระดับ/.test(h)) item.qualification = val;
-          else if (/^ปี/.test(h)) item.graduationYear = val;
-          else if (/^ที่อยู่/.test(h)) item.schoolAddress = val;
-          else if (/^เบอร์|^โทร/.test(h)) item.schoolPhone = val;
-          else if (/^สถานศึกษา|^โรงเรียน/.test(h)) item.previousSchool = val;
-          else if (/^หมายเหตุ/.test(h)) item.note = val;
-          else {
-            const matchedCol = tplCols.find((c) => c.label === h || c.key === h);
-            setRowCellValue(item, matchedCol ? matchedCol.key : h, val);
-          }
-        });
-        return item;
-      });
+      const imported = rows.map((raw) => mapRawRowToPerson(raw, tpl));
 
       if (applyDirectly) {
         peopleList = imported;
         savePeopleLocal();
         renderPeoplePreview();
+        renderExcelVarButtons();
         setDataApplyStatus(`🟡 อ่านไฟล์ Excel สำเร็จ (${peopleList.length} รายชื่อ) — กด "📥 นำเข้าข้อมูลลงฟอร์ม" ด้านล่างได้เลย`, true);
       } else {
         draftPeopleList = imported;
         excelHasUnsavedChanges = true;
         renderFullExcelTable();
       }
+      if (typeof onHeadersLoaded === 'function') onHeadersLoaded(headersFound);
     } catch (err) {
       alert('ไม่สามารถอ่านไฟล์ Excel ได้: ' + err.message);
     }
@@ -3969,25 +3228,12 @@ function downloadExcelTemplate() {
   if (typeof XLSX === 'undefined') return;
   const tpl = getActiveTemplate();
   const cols = (tpl && tpl.tableColumns) || MASTER_COLUMNS;
-  const headerRow = cols.map((c) => c.label);
   const sampleRow = cols.map((c) => {
-    if (c.key === 'prefix') return 'เด็กหญิง';
-    if (c.key === 'firstName') return 'ณัฐมน';
-    if (c.key === 'lastName') return 'ขันธสิทธิ์';
-    if (c.key === 'recipient') return 'ผู้อำนวยการวิทยาลัยเทคโนโลยีทักษิณาบริหารธุรกิจ';
-    if (c.key === 'subject') return 'ขอความอนุเคราะห์ตรวจสอบวุฒิการศึกษา';
-    if (c.key === 'studentCode') return '9318';
-    if (c.key === 'qualification') return 'ประถมศึกษา';
-    if (c.key === 'graduationYear') return '2567';
-    if (c.key === 'previousSchool') return 'วิทยาลัยเทคโนโลยีทักษิณาบริหารธุรกิจ';
-    if (c.key === 'schoolAddress') return 'เลขที่ 850 ถนนรามอินทรา กม.12 แขวงคันนายาว เขตคันนายาว กรุงเทพฯ 10230';
-    if (c.key === 'schoolPhone') return '02-517-3999';
-    return '';
+    const m = { prefix: 'เด็กหญิง', firstName: 'ณัฐมน', lastName: 'ขันธสิทธิ์', recipient: 'ผู้อำนวยการวิทยาลัยเทคโนโลยีทักษิณาบริหารธุรกิจ', subject: 'ขอความอนุเคราะห์ตรวจสอบวุฒิการศึกษา', studentCode: '9318', qualification: 'ประถมศึกษา', graduationYear: '2567', previousSchool: 'วิทยาลัยเทคโนโลยีทักษิณาบริหารธุรกิจ', schoolAddress: 'เลขที่ 850 ถนนรามอินทรา กม.12 แขวงคันนายาว เขตคันนายาว กรุงเทพฯ 10230', schoolPhone: '02-517-3999' };
+    return m[c.key] || '';
   });
-
-  const ws = XLSX.utils.aoa_to_sheet([headerRow, sampleRow]);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อ');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cols.map((c) => c.label), sampleRow]), 'รายชื่อ');
   XLSX.writeFile(wb, 'ตัวอย่างตารางรายชื่อ_สกร.xlsx');
 }
 
@@ -3996,64 +3242,211 @@ function exportCurrentExcel(sourceList) {
   const tpl = getActiveTemplate();
   const cols = (tpl && tpl.tableColumns) || MASTER_COLUMNS;
   const list = sourceList || peopleList;
-  const aoa = [
-    cols.map((c) => c.label),
-    ...list.map((row) => cols.map((c) => getRowCellValue(row, c.key)))
-  ];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อ');
-  const safeName = (tpl?.shortName || 'รายชื่อ').replace(/[\\/:*?"<>|]/g, '_');
-  XLSX.writeFile(wb, `${safeName}.xlsx`);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cols.map((c) => c.label), ...list.map((row) => cols.map((c) => getRowCellValue(row, c.key)))]), 'รายชื่อ');
+  XLSX.writeFile(wb, `${(tpl?.shortName || 'รายชื่อ').replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
 }
 
 function openPasteModal() {
   const tpl = getActiveTemplate();
-  const cols = (tpl && tpl.tableColumns) || MASTER_COLUMNS;
-  document.getElementById('pasteColumnHint').textContent = cols.map((c) => c.label).join(' | ');
+  document.getElementById('pasteColumnHint').textContent = ((tpl && tpl.tableColumns) || MASTER_COLUMNS).map((c) => c.label).join(' | ');
   document.getElementById('pasteRawTextarea').value = '';
   const modal = document.getElementById('pasteModal');
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
 }
 
 function closePasteModal() {
   const modal = document.getElementById('pasteModal');
-  modal.classList.add('hidden');
-  modal.classList.remove('flex');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
 }
 
 function confirmPasteImport() {
-  const raw = document.getElementById('pasteRawTextarea').value || '';
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (lines.length === 0) {
-    alert('กรุณาวางข้อมูลก่อนกดนำเข้า');
-    return;
-  }
-
+  const lines = (document.getElementById('pasteRawTextarea').value || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) { alert('กรุณาวางข้อมูลก่อนกดนำเข้า'); return; }
   const tpl = getActiveTemplate();
   const cols = (tpl && tpl.tableColumns) || MASTER_COLUMNS;
   const parsedRows = lines.map((line) => {
-    const sep = line.includes('\t') ? '\t' : '|';
-    const cells = line.split(sep).map((s) => s.trim());
+    const cells = line.split(line.includes('\t') ? '\t' : '|').map((s) => s.trim());
     const row = createEmptyRow();
-    cols.forEach((c, idx) => {
-      if (cells[idx] !== undefined) setRowCellValue(row, c.key, cells[idx]);
-    });
+    cols.forEach((c, idx) => { if (cells[idx] !== undefined) setRowCellValue(row, c.key, cells[idx]); });
     return row;
   });
-
-  const replaceAll = document.getElementById('pasteReplaceChk').checked;
-  if (replaceAll) {
-    draftPeopleList = parsedRows;
-  } else {
-    const nonEmpty = draftPeopleList.filter((r) => MASTER_COLUMNS.some((c) => String(r[c.key] || '').trim() !== ''));
-    draftPeopleList = [...nonEmpty, ...parsedRows];
-  }
-
+  draftPeopleList = document.getElementById('pasteReplaceChk').checked
+    ? parsedRows
+    : [...draftPeopleList.filter((r) => MASTER_COLUMNS.some((c) => String(r[c.key] || '').trim() !== '')), ...parsedRows];
   excelHasUnsavedChanges = true;
   renderFullExcelTable();
   closePasteModal();
+}
+
+// ==========================================
+// 6.5 Admin Modal: ตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม (#fieldMapperModal)
+// ==========================================
+
+function getMapperSlotDefinitions(tpl) {
+  if (!tpl) return [];
+  if (tpl.category === 'envelope') {
+    const defs = getEnvelopeSlotDefaults(tpl);
+    return [
+      { key: 'senderName', label: 'มุมซ้ายบน — ชื่อผู้ส่ง', defaultVal: defs.senderName },
+      { key: 'senderAddress', label: 'มุมซ้ายบน — ที่อยู่ผู้ส่ง', defaultVal: defs.senderAddress },
+      { key: 'permitBoxText', label: 'มุมขวาบน — กรอบใบอนุญาตไปรษณีย์', defaultVal: defs.permitBoxText },
+      { key: 'recTitle', label: 'ซองบรรทัด "เรียน" (เช่น {{เรียนใคร}} หรือ ผู้อำนวยการ {{สถานศึกษาเดิม}})', defaultVal: defs.recTitle },
+      { key: 'recSchool', label: 'ซองบรรทัดชื่อสถานศึกษา (เว้นว่างได้ถ้าใส่รวมใน "เรียน" แล้ว)', defaultVal: defs.recSchool },
+      { key: 'recAddress', label: 'ซองบรรทัดที่อยู่ผู้รับ', defaultVal: defs.recAddress },
+      { key: 'recPhone', label: 'ซองบรรทัดเบอร์โทรผู้รับ', defaultVal: defs.recPhone }
+    ];
+  }
+  return [
+    { key: 'docNumber', label: 'เลขที่หนังสือ (ที่)', defaultVal: '{{docNumber}}' },
+    { key: 'docDate', label: 'วัน เดือน ปี', defaultVal: '{{docDate}}' },
+    { key: 'subject', label: 'เรื่อง', defaultVal: '{{subject}}' },
+    { key: 'recipient', label: 'เรียน (เช่น {{เรียนใคร}} หรือ ผู้อำนวยการ {{สถานศึกษาเดิม}})', defaultVal: '{{recipient}}' }
+  ];
+}
+
+function renderExcelColMappingTable() {
+  const tpl = getActiveTemplate();
+  const tbody = document.getElementById('excelColMappingBody');
+  if (!tpl || !tbody) return;
+
+  const headers = [...lastExcelHeaders];
+  (tpl.tableColumns || []).forEach((c) => { if (c.label && !headers.includes(c.label)) headers.push(c.label); });
+
+  if (headers.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="2" class="p-3 text-center text-slate-400">ยังไม่มีหัวคอลัมน์จาก Excel — กด "📂 โหลดหัวคอลัมน์จากไฟล์ Excel" ด้านบนได้เลย</td></tr>';
+    return;
+  }
+
+  const colMap = tpl.excelColumnMap || {};
+  const targetOptions = [
+    { val: '__skip', label: '— ไม่นำเข้าคอลัมน์นี้ —' },
+    { val: 'prefix', label: 'คำนำหน้า (prefix)' },
+    { val: 'firstName', label: 'ชื่อ (firstName)' },
+    { val: 'lastName', label: 'นามสกุล (lastName)' },
+    { val: '__fullName', label: 'ชื่อ-นามสกุล รวมกัน' },
+    { val: 'recipient', label: 'เรียนใคร (recipient)' },
+    { val: 'subject', label: 'เรื่อง (subject)' },
+    { val: 'previousSchool', label: 'ชื่อสถานศึกษา / โรงเรียน (previousSchool)' },
+    { val: 'schoolAddress', label: 'ที่อยู่สถานศึกษา (schoolAddress)' },
+    { val: 'schoolPhone', label: 'เบอร์โทรสถานศึกษา (schoolPhone)' },
+    { val: 'studentCode', label: 'รหัส (studentCode)' },
+    { val: 'qualification', label: 'วุฒิ (qualification)' },
+    { val: 'graduationYear', label: 'ปีจบ (graduationYear)' },
+    { val: 'note', label: 'หมายเหตุ (note)' }
+  ];
+
+  tbody.innerHTML = headers.map((hdr) => {
+    const curVal = colMap[hdr] || guessSystemKeyFromHeader(hdr);
+    const customOpt = { val: `__custom:${hdr}`, label: `เก็บเป็นตัวแปร {{${hdr}}}` };
+    const allOpts = [...targetOptions, customOpt];
+    return `
+      <tr>
+        <td class="px-3 py-2 font-semibold text-slate-800">${escapeHtml(hdr)}</td>
+        <td class="px-3 py-1.5">
+          <select data-map-hdr="${escapeHtml(hdr)}" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+            ${allOpts.map((o) => `<option value="${escapeHtml(o.val)}" ${curVal === o.val ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
+          </select>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+function renderMapperVarPills() {
+  const wrap = document.getElementById('mapperVarPillsWrap');
+  if (!wrap) return;
+  const keys = getAllAvailableVariableKeys();
+  wrap.innerHTML = keys.map((k) =>
+    `<button type="button" data-mapper-pill="${escapeHtml(k)}" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded text-[11px] font-medium cursor-pointer">+ {{${escapeHtml(k)}}}</button>`
+  ).join('');
+
+  wrap.querySelectorAll('[data-mapper-pill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const token = `{{${btn.getAttribute('data-mapper-pill')}}}`;
+      const inp = lastFocusedMapperInput || document.querySelector('#mapperSlotsContainer input, #mapperSlotsContainer textarea');
+      if (!inp) return;
+      const start = inp.selectionStart ?? inp.value.length;
+      const end = inp.selectionEnd ?? inp.value.length;
+      inp.value = inp.value.slice(0, start) + token + inp.value.slice(end);
+      inp.focus();
+      inp.setSelectionRange(start + token.length, start + token.length);
+    });
+  });
+}
+
+function renderMapperSlots() {
+  const tpl = getActiveTemplate();
+  const container = document.getElementById('mapperSlotsContainer');
+  if (!tpl || !container) return;
+  const defs = getMapperSlotDefinitions(tpl);
+  const sb = tpl.slotBindings || {};
+
+  container.innerHTML = defs.map((d) => {
+    const cur = (sb[d.key] !== undefined && sb[d.key] !== null) ? sb[d.key] : d.defaultVal;
+    return `
+      <div class="bg-white border border-slate-200 rounded-lg p-2.5">
+        <label class="block font-semibold text-slate-700 mb-1">${escapeHtml(d.label)}</label>
+        <input type="text" data-slot-bind-key="${escapeHtml(d.key)}" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+      </div>`;
+  }).join('');
+
+  container.querySelectorAll('[data-slot-bind-key]').forEach((inp) => {
+    const key = inp.getAttribute('data-slot-bind-key');
+    const def = defs.find((d) => d.key === key);
+    inp.value = (sb[key] !== undefined && sb[key] !== null) ? sb[key] : (def ? def.defaultVal : '');
+    inp.addEventListener('focus', () => { lastFocusedMapperInput = inp; });
+  });
+  lastFocusedMapperInput = container.querySelector('[data-slot-bind-key]');
+}
+
+function openFieldMapperModal() {
+  const tpl = getActiveTemplate();
+  if (!tpl) return;
+  document.getElementById('mapperTplName').textContent = tpl.shortName || tpl.name;
+  renderExcelColMappingTable();
+  renderMapperVarPills();
+  renderMapperSlots();
+  const modal = document.getElementById('fieldMapperModal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+}
+
+function closeFieldMapperModal() {
+  const modal = document.getElementById('fieldMapperModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+}
+
+function saveFieldMapperSettings() {
+  const tpl = getActiveTemplate();
+  if (!tpl) return;
+
+  const newMap = {};
+  document.querySelectorAll('#excelColMappingBody [data-map-hdr]').forEach((sel) => {
+    newMap[sel.getAttribute('data-map-hdr')] = sel.value;
+  });
+  tpl.excelColumnMap = newMap;
+
+  const newSlots = {};
+  document.querySelectorAll('#mapperSlotsContainer [data-slot-bind-key]').forEach((inp) => {
+    newSlots[inp.getAttribute('data-slot-bind-key')] = inp.value;
+  });
+  tpl.slotBindings = newSlots;
+
+  // รีแมปข้อมูล Excel ที่โหลดไว้แล้วทันทีตามการจับคู่ใหม่!
+  let remappedAny = false;
+  peopleList = peopleList.map((p) => {
+    if (p.rawRow && Object.keys(p.rawRow).length > 0) {
+      remappedAny = true;
+      return mapRawRowToPerson(p.rawRow, tpl);
+    }
+    return p;
+  });
+  if (remappedAny) savePeopleLocal();
+
+  renderPeoplePreview();
+  renderExcelVarButtons();
+  saveTemplates(true);
+  closeFieldMapperModal();
+  injectDataIntoForm();
 }
 
 // ==========================================
@@ -4065,77 +3458,43 @@ function renderManageTemplatesList() {
   if (!box) return;
   const groups = getWorkGroups();
   box.innerHTML = templates.map((t) => {
-    const wgOpts = groups.map((w) =>
-      `<option value="${escapeHtml(w.id)}" ${(t.workGroupId || 'work-qualification') === w.id ? 'selected' : ''}>${escapeHtml((w.icon || '📁') + ' ' + w.name)}</option>`
-    ).join('');
-    return `
-      <div class="p-3 bg-white flex flex-wrap items-center justify-between gap-2">
-        <div class="min-w-0 flex-1">
-          <div class="font-semibold text-slate-800 truncate">${escapeHtml(t.name)}</div>
-          <div class="text-[11px] text-slate-500">ID: <code>${escapeHtml(t.id)}</code> · ${t.orientation === 'landscape' ? 'แนวนอน' : 'แนวตั้ง'} ${t.savedFormHtml ? '· 🔒 บันทึกและล็อคแล้ว' : '· 🔓 ยังไม่ล็อค'}</div>
-        </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <select data-move-tpl-wg="${escapeHtml(t.id)}" class="text-[11px] border border-slate-300 rounded px-2 py-1 bg-slate-50" title="ย้ายไปยังงานอื่น">${wgOpts}</select>
-          <button type="button" data-use-tpl="${escapeHtml(t.id)}" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-medium cursor-pointer">ใช้งาน</button>
-          ${!t.isSystem ? `<button type="button" data-del-tpl="${escapeHtml(t.id)}" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-medium cursor-pointer">ลบ</button>` : ''}
-        </div>
-      </div>
-    `;
+    const wgOpts = groups.map((w) => `<option value="${escapeHtml(w.id)}" ${(t.workGroupId || 'work-qualification') === w.id ? 'selected' : ''}>${escapeHtml((w.icon || '📁') + ' ' + w.name)}</option>`).join('');
+    return `<div class="p-3 bg-white flex flex-wrap items-center justify-between gap-2"><div class="min-w-0 flex-1"><div class="font-semibold text-slate-800 truncate">${escapeHtml(t.name)}</div><div class="text-[11px] text-slate-500">ID: <code>${escapeHtml(t.id)}</code> · ${t.orientation === 'landscape' ? 'แนวนอน' : 'แนวตั้ง'} ${t.savedFormHtml ? '· 🔒 บันทึกและล็อคแล้ว' : '· 🔓 ยังไม่ล็อค'}</div></div><div class="flex items-center gap-1.5 flex-wrap"><select data-move-tpl-wg="${escapeHtml(t.id)}" class="text-[11px] border border-slate-300 rounded px-2 py-1 bg-slate-50" title="ย้ายไปยังงานอื่น">${wgOpts}</select><button type="button" data-use-tpl="${escapeHtml(t.id)}" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-medium cursor-pointer">ใช้งาน</button>${!t.isSystem ? `<button type="button" data-del-tpl="${escapeHtml(t.id)}" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-medium cursor-pointer">ลบ</button>` : ''}</div></div>`;
   }).join('');
 
   box.querySelectorAll('[data-move-tpl-wg]').forEach((sel) => {
     sel.addEventListener('change', () => {
-      const tplId = sel.getAttribute('data-move-tpl-wg');
-      const tpl = templates.find((t) => t.id === tplId);
+      const tpl = templates.find((t) => t.id === sel.getAttribute('data-move-tpl-wg'));
       if (tpl) {
-        tpl.workGroupId = sel.value;
-        saveTemplates(true);
-        if (tpl.id === activeTemplateId) {
-          activeWorkGroupId = tpl.workGroupId;
-          renderWorkGroupDropdowns();
-        }
+        tpl.workGroupId = sel.value; saveTemplates(true);
+        if (tpl.id === activeTemplateId) { activeWorkGroupId = tpl.workGroupId; renderWorkGroupDropdowns(); }
         renderTemplateDropdown();
       }
     });
   });
-
-  box.querySelectorAll('[data-use-tpl]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectTemplate(btn.getAttribute('data-use-tpl'));
-      closeManageModal();
-    });
-  });
-
+  box.querySelectorAll('[data-use-tpl]').forEach((btn) => btn.addEventListener('click', () => { selectTemplate(btn.getAttribute('data-use-tpl')); closeManageModal(); }));
   box.querySelectorAll('[data-del-tpl]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-del-tpl');
-      if (templates.length <= 1) {
-        alert('ต้องมีแบบฟอร์มอย่างน้อย 1 แบบ');
-        return;
-      }
+      if (templates.length <= 1) { alert('ต้องมีแบบฟอร์มอย่างน้อย 1 แบบ'); return; }
       if (!confirm('ยืนยันลบแบบฟอร์มนี้?')) return;
       templates = templates.filter((t) => t.id !== id);
       saveTemplates(true);
       if (activeTemplateId === id) activeTemplateId = templates[0].id;
-      renderTemplateDropdown();
-      selectTemplate(activeTemplateId);
-      renderManageTemplatesList();
+      renderTemplateDropdown(); selectTemplate(activeTemplateId); renderManageTemplatesList();
     });
   });
 }
 
 function openManageModal() {
-  renderWorkGroupDropdowns();
-  renderManageTemplatesList();
+  renderWorkGroupDropdowns(); renderManageTemplatesList();
   const modal = document.getElementById('manageModal');
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
 }
 
 function closeManageModal() {
   const modal = document.getElementById('manageModal');
-  modal.classList.add('hidden');
-  modal.classList.remove('flex');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
 }
 
 // ==========================================
@@ -4153,225 +3512,121 @@ const BTN_COLOR_CLASSES = {
 
 function executeCustomButtonAction(btn) {
   if (!btn) return;
-  switch (btn.actionType) {
-    case 'select_template':
-      if (btn.targetValue) selectTemplate(btn.targetValue);
-      break;
-    case 'select_workgroup':
-      if (btn.targetValue) selectWorkGroup(btn.targetValue);
-      break;
-    case 'open_excel':
-      openExcelModal();
-      break;
-    case 'import_excel':
-      document.getElementById('excelFileInput')?.click();
-      break;
-    case 'download_excel_tpl':
-      downloadExcelTemplate();
-      break;
-    case 'export_word':
-      exportToWordDoc();
-      break;
-    case 'print_pdf':
-      printPdf();
-      break;
-    case 'open_url':
-      if (btn.targetValue) window.open(btn.targetValue, '_blank', 'noopener');
-      break;
-    default:
-      break;
-  }
+  if (btn.actionType === 'select_template' && btn.targetValue) selectTemplate(btn.targetValue);
+  else if (btn.actionType === 'select_workgroup' && btn.targetValue) selectWorkGroup(btn.targetValue);
+  else if (btn.actionType === 'open_excel') openExcelModal();
+  else if (btn.actionType === 'import_excel') document.getElementById('excelFileInput')?.click();
+  else if (btn.actionType === 'download_excel_tpl') downloadExcelTemplate();
+  else if (btn.actionType === 'export_word') exportToWordDoc();
+  else if (btn.actionType === 'print_pdf') printPdf();
+  else if (btn.actionType === 'open_url' && btn.targetValue) window.open(btn.targetValue, '_blank', 'noopener');
 }
 
 function renderCustomButtonsBar() {
   const bar = document.getElementById('customButtonsBar');
   if (!bar) return;
-  const visibleBtns = (siteConfig.buttons || []).filter((b) => b.visible !== false);
-  bar.innerHTML = visibleBtns.map((b) => {
-    const colorCls = BTN_COLOR_CLASSES[b.color] || BTN_COLOR_CLASSES.blue;
-    return `<button type="button" data-custom-btn-id="${escapeHtml(b.id)}" class="px-3 py-1 text-xs font-semibold border rounded-lg cursor-pointer transition ${colorCls}">${escapeHtml(b.label)}</button>`;
-  }).join('');
-
+  bar.innerHTML = (siteConfig.buttons || []).filter((b) => b.visible !== false).map((b) =>
+    `<button type="button" data-custom-btn-id="${escapeHtml(b.id)}" class="px-3 py-1 text-xs font-semibold border rounded-lg cursor-pointer transition ${BTN_COLOR_CLASSES[b.color] || BTN_COLOR_CLASSES.blue}">${escapeHtml(b.label)}</button>`
+  ).join('');
   bar.querySelectorAll('[data-custom-btn-id]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const id = el.getAttribute('data-custom-btn-id');
-      const btnObj = (siteConfig.buttons || []).find((b) => b.id === id);
-      executeCustomButtonAction(btnObj);
-    });
+    el.addEventListener('click', () => executeCustomButtonAction((siteConfig.buttons || []).find((b) => b.id === el.getAttribute('data-custom-btn-id'))));
   });
 }
 
 function applySiteConfigToUI() {
-  const titleEl = document.getElementById('siteTitleText');
-  const subEl = document.getElementById('siteSubtitleText');
-  const bannerBar = document.getElementById('siteBannerBar');
-  const bannerTxt = document.getElementById('siteBannerText');
-
+  const titleEl = document.getElementById('siteTitleText'), subEl = document.getElementById('siteSubtitleText');
+  const bannerBar = document.getElementById('siteBannerBar'), bannerTxt = document.getElementById('siteBannerText');
   if (titleEl) titleEl.textContent = siteConfig.siteTitle || DEFAULT_SITE_CONFIG.siteTitle;
   if (subEl) subEl.textContent = siteConfig.siteSubtitle || DEFAULT_SITE_CONFIG.siteSubtitle;
-
   if (bannerBar && bannerTxt) {
     const msg = (siteConfig.bannerText || '').trim();
-    if (msg) {
-      bannerTxt.textContent = msg;
-      bannerBar.classList.remove('hidden');
-    } else {
-      bannerBar.classList.add('hidden');
-    }
+    bannerTxt.textContent = msg;
+    bannerBar.classList.toggle('hidden', !msg);
   }
-
   renderCustomButtonsBar();
 }
 
 function updateAdminUI() {
   const toggleBtn = document.getElementById('adminToggleBtn');
-  const designerBtn = document.getElementById('openAdminDesignerBtn');
-  const quickAddBtn = document.getElementById('quickAddButtonBtn');
-  const sidebarAdminWorkBtn = document.getElementById('sidebarAdminWorkBtn');
-
-  if (isAdminMode) {
-    if (toggleBtn) {
-      toggleBtn.textContent = '🔓 ออกจากโหมดแอดมิน';
-      toggleBtn.className = 'px-3 py-1.5 text-xs font-bold bg-amber-400 text-slate-950 rounded-lg cursor-pointer';
-    }
-    designerBtn?.classList.remove('hidden');
-    quickAddBtn?.classList.remove('hidden');
-    sidebarAdminWorkBtn?.classList.remove('hidden');
-  } else {
-    if (toggleBtn) {
-      toggleBtn.textContent = '🔒 โหมดแอดมิน';
-      toggleBtn.className = 'px-3 py-1.5 text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 rounded-lg cursor-pointer';
-    }
-    designerBtn?.classList.add('hidden');
-    quickAddBtn?.classList.add('hidden');
-    sidebarAdminWorkBtn?.classList.add('hidden');
+  if (toggleBtn) {
+    toggleBtn.textContent = isAdminMode ? '🔓 ออกจากโหมดแอดมิน' : '🔒 โหมดแอดมิน';
+    toggleBtn.className = isAdminMode
+      ? 'px-3 py-1.5 text-xs font-bold bg-amber-400 text-slate-950 rounded-lg cursor-pointer'
+      : 'px-3 py-1.5 text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 rounded-lg cursor-pointer';
   }
+  document.getElementById('openMapperFromAdminHeaderBtn')?.classList.toggle('hidden', !isAdminMode);
+  document.getElementById('openAdminDesignerBtn')?.classList.toggle('hidden', !isAdminMode);
+  document.getElementById('quickAddButtonBtn')?.classList.toggle('hidden', !isAdminMode);
+  document.getElementById('sidebarAdminWorkBtn')?.classList.toggle('hidden', !isAdminMode);
 }
 
 function renderAdminWorkGroupsList() {
   const list = document.getElementById('adminWorkGroupsList');
   if (!list) return;
-  const groups = getWorkGroups();
-  list.innerHTML = groups.map((w) => {
-    const count = getTemplatesInWorkGroup(w.id).length;
-    return `
-      <div class="p-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span class="font-bold text-slate-800">${escapeHtml((w.icon || '📁') + ' ' + w.name)}</span>
-          <span class="text-slate-500 ml-2">(${count} เอกสาร)</span>
-          ${w.description ? `<div class="text-[11px] text-slate-500">${escapeHtml(w.description)}</div>` : ''}
-        </div>
-        <div class="flex items-center gap-1.5">
-          <button type="button" data-open-wg="${escapeHtml(w.id)}" class="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded cursor-pointer">เปิดงานนี้</button>
-          <button type="button" data-edit-wg="${escapeHtml(w.id)}" class="px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded cursor-pointer">แก้ไข</button>
-          ${w.id !== 'work-qualification' ? `<button type="button" data-del-wg="${escapeHtml(w.id)}" class="px-2 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded cursor-pointer">ลบ</button>` : ''}
-        </div>
-      </div>`;
-  }).join('');
+  list.innerHTML = getWorkGroups().map((w) => `
+    <div class="p-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span class="font-bold text-slate-800">${escapeHtml((w.icon || '📁') + ' ' + w.name)}</span>
+        <span class="text-slate-500 ml-2">(${getTemplatesInWorkGroup(w.id).length} เอกสาร)</span>
+        ${w.description ? `<div class="text-[11px] text-slate-500">${escapeHtml(w.description)}</div>` : ''}
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" data-open-wg="${escapeHtml(w.id)}" class="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded cursor-pointer">เปิดงานนี้</button>
+        <button type="button" data-edit-wg="${escapeHtml(w.id)}" class="px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded cursor-pointer">แก้ไข</button>
+        ${w.id !== 'work-qualification' ? `<button type="button" data-del-wg="${escapeHtml(w.id)}" class="px-2 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded cursor-pointer">ลบ</button>` : ''}
+      </div>
+    </div>`).join('');
 
-  list.querySelectorAll('[data-open-wg]').forEach((el) => {
-    el.addEventListener('click', () => {
-      selectWorkGroup(el.getAttribute('data-open-wg'));
-      closeAdminDesigner();
-    });
-  });
-
-  list.querySelectorAll('[data-edit-wg]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const wg = getWorkGroups().find((w) => w.id === el.getAttribute('data-edit-wg'));
-      if (!wg) return;
-      document.getElementById('editWorkGroupId').value = wg.id;
-      document.getElementById('wgIconInput').value = wg.icon || '📁';
-      document.getElementById('wgNameInput').value = wg.name || '';
-      document.getElementById('wgDescInput').value = wg.description || '';
-    });
-  });
-
-  list.querySelectorAll('[data-del-wg]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const id = el.getAttribute('data-del-wg');
-      if (getWorkGroups().length <= 1) {
-        alert('ต้องมีอย่างน้อย 1 หัวข้องาน');
-        return;
-      }
-      if (!confirm('ยืนยันลบหัวข้องานนี้? (เอกสารในงานนี้จะถูกย้ายไปที่งานคุณวุฒิ)')) return;
-      templates.forEach((t) => {
-        if (t.workGroupId === id) t.workGroupId = 'work-qualification';
-      });
-      siteConfig.workGroups = getWorkGroups().filter((w) => w.id !== id);
-      if (activeWorkGroupId === id) activeWorkGroupId = 'work-qualification';
-      saveTemplates(false);
-      saveSiteConfig(true);
-      renderAdminWorkGroupsList();
-      renderTemplateDropdown();
-    });
-  });
+  list.querySelectorAll('[data-open-wg]').forEach((el) => el.addEventListener('click', () => { selectWorkGroup(el.getAttribute('data-open-wg')); closeAdminDesigner(); }));
+  list.querySelectorAll('[data-edit-wg]').forEach((el) => el.addEventListener('click', () => {
+    const wg = getWorkGroups().find((w) => w.id === el.getAttribute('data-edit-wg'));
+    if (!wg) return;
+    document.getElementById('editWorkGroupId').value = wg.id;
+    document.getElementById('wgIconInput').value = wg.icon || '📁';
+    document.getElementById('wgNameInput').value = wg.name || '';
+    document.getElementById('wgDescInput').value = wg.description || '';
+  }));
+  list.querySelectorAll('[data-del-wg]').forEach((el) => el.addEventListener('click', () => {
+    const id = el.getAttribute('data-del-wg');
+    if (getWorkGroups().length <= 1 || !confirm('ยืนยันลบหัวข้องานนี้?')) return;
+    templates.forEach((t) => { if (t.workGroupId === id) t.workGroupId = 'work-qualification'; });
+    siteConfig.workGroups = getWorkGroups().filter((w) => w.id !== id);
+    if (activeWorkGroupId === id) activeWorkGroupId = 'work-qualification';
+    saveTemplates(false); saveSiteConfig(true); renderAdminWorkGroupsList(); renderTemplateDropdown();
+  }));
 }
 
 function renderAdminButtonsList() {
   const list = document.getElementById('adminButtonsList');
   if (!list) return;
   const btns = siteConfig.buttons || [];
-  if (btns.length === 0) {
-    list.innerHTML = '<div class="p-3 text-center text-slate-400">ยังไม่มีปุ่มลัด</div>';
-    return;
-  }
-  list.innerHTML = btns.map((b) => `
-    <div class="p-2.5 flex items-center justify-between gap-2">
-      <div>
-        <span class="font-semibold text-slate-800">${escapeHtml(b.label)}</span>
-        <span class="text-slate-500 ml-2">(${escapeHtml(b.actionType)}${b.targetValue ? `: ${escapeHtml(b.targetValue)}` : ''})</span>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button type="button" data-edit-btn="${escapeHtml(b.id)}" class="px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded cursor-pointer">แก้ไข</button>
-        <button type="button" data-del-btn="${escapeHtml(b.id)}" class="px-2 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded cursor-pointer">ลบ</button>
-      </div>
-    </div>
-  `).join('');
+  if (btns.length === 0) { list.innerHTML = '<div class="p-3 text-center text-slate-400">ยังไม่มีปุ่มลัด</div>'; return; }
+  list.innerHTML = btns.map((b) => `<div class="p-2.5 flex items-center justify-between gap-2"><div><span class="font-semibold text-slate-800">${escapeHtml(b.label)}</span><span class="text-slate-500 ml-2">(${escapeHtml(b.actionType)}${b.targetValue ? `: ${escapeHtml(b.targetValue)}` : ''})</span></div><div class="flex items-center gap-1.5"><button type="button" data-edit-btn="${escapeHtml(b.id)}" class="px-2 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded cursor-pointer">แก้ไข</button><button type="button" data-del-btn="${escapeHtml(b.id)}" class="px-2 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded cursor-pointer">ลบ</button></div></div>`).join('');
 
-  list.querySelectorAll('[data-edit-btn]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const btn = (siteConfig.buttons || []).find((b) => b.id === el.getAttribute('data-edit-btn'));
-      if (!btn) return;
-      document.getElementById('editBtnId').value = btn.id;
-      document.getElementById('btnLabelInput').value = btn.label;
-      document.getElementById('btnActionTypeInput').value = btn.actionType;
-      document.getElementById('btnTargetInput').value = btn.targetValue || '';
-      document.getElementById('btnColorInput').value = btn.color || 'blue';
-      syncBtnTargetInputs();
-    });
-  });
-
-  list.querySelectorAll('[data-del-btn]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const id = el.getAttribute('data-del-btn');
-      siteConfig.buttons = (siteConfig.buttons || []).filter((b) => b.id !== id);
-      saveSiteConfig(true);
-      renderAdminButtonsList();
-    });
-  });
+  list.querySelectorAll('[data-edit-btn]').forEach((el) => el.addEventListener('click', () => {
+    const btn = (siteConfig.buttons || []).find((b) => b.id === el.getAttribute('data-edit-btn'));
+    if (!btn) return;
+    document.getElementById('editBtnId').value = btn.id;
+    document.getElementById('btnLabelInput').value = btn.label;
+    document.getElementById('btnActionTypeInput').value = btn.actionType;
+    document.getElementById('btnTargetInput').value = btn.targetValue || '';
+    document.getElementById('btnColorInput').value = btn.color || 'blue';
+    syncBtnTargetInputs();
+  }));
+  list.querySelectorAll('[data-del-btn]').forEach((el) => el.addEventListener('click', () => {
+    siteConfig.buttons = (siteConfig.buttons || []).filter((b) => b.id !== el.getAttribute('data-del-btn'));
+    saveSiteConfig(true); renderAdminButtonsList();
+  }));
 }
 
 function syncBtnTargetInputs() {
   const action = document.getElementById('btnActionTypeInput')?.value;
-  const txtInput = document.getElementById('btnTargetInput');
-  const tplSelect = document.getElementById('btnTargetTplSelect');
-  const wgSelect = document.getElementById('btnTargetWgSelect');
+  const txtInput = document.getElementById('btnTargetInput'), tplSelect = document.getElementById('btnTargetTplSelect'), wgSelect = document.getElementById('btnTargetWgSelect');
   if (!txtInput || !tplSelect) return;
-
-  txtInput.classList.add('hidden');
-  tplSelect.classList.add('hidden');
-  if (wgSelect) wgSelect.classList.add('hidden');
-
-  if (action === 'select_template') {
-    tplSelect.classList.remove('hidden');
-    if (txtInput.value) tplSelect.value = txtInput.value;
-  } else if (action === 'select_workgroup' && wgSelect) {
-    wgSelect.classList.remove('hidden');
-    if (txtInput.value) wgSelect.value = txtInput.value;
-  } else if (action === 'open_url') {
-    txtInput.classList.remove('hidden');
-  }
+  txtInput.classList.add('hidden'); tplSelect.classList.add('hidden'); if (wgSelect) wgSelect.classList.add('hidden');
+  if (action === 'select_template') { tplSelect.classList.remove('hidden'); if (txtInput.value) tplSelect.value = txtInput.value; }
+  else if (action === 'select_workgroup' && wgSelect) { wgSelect.classList.remove('hidden'); if (txtInput.value) wgSelect.value = txtInput.value; }
+  else if (action === 'open_url') txtInput.classList.remove('hidden');
 }
 
 function renderAdminColumnsList() {
@@ -4380,52 +3635,23 @@ function renderAdminColumnsList() {
   const nameEl = document.getElementById('adminColTplName');
   if (nameEl && tpl) nameEl.textContent = tpl.shortName || tpl.name;
   if (!tpl || !box) return;
-
   const activeCols = tpl.tableColumns || [];
   const allPossible = [...MASTER_COLUMNS];
-  activeCols.forEach((c) => {
-    if (!allPossible.some((m) => m.key === c.key)) {
-      allPossible.push(c);
-    }
-  });
-
-  box.innerHTML = allPossible.map((col) => {
-    const checked = activeCols.some((c) => c.key === col.key);
-    return `
-      <label class="flex items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
-        <input type="checkbox" data-col-key="${escapeHtml(col.key)}" data-col-label="${escapeHtml(col.label)}" ${checked ? 'checked' : ''} />
-        <span class="font-medium text-slate-800">${escapeHtml(col.label)}</span>
-        <span class="text-[10px] text-slate-400 font-mono">(${escapeHtml(col.key)})</span>
-      </label>`;
-  }).join('');
+  activeCols.forEach((c) => { if (!allPossible.some((m) => m.key === c.key)) allPossible.push(c); });
+  box.innerHTML = allPossible.map((col) => `<label class="flex items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer"><input type="checkbox" data-col-key="${escapeHtml(col.key)}" data-col-label="${escapeHtml(col.label)}" ${activeCols.some((c) => c.key === col.key) ? 'checked' : ''} /><span class="font-medium text-slate-800">${escapeHtml(col.label)}</span><span class="text-[10px] text-slate-400 font-mono">(${escapeHtml(col.key)})</span></label>`).join('');
 
   box.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
     chk.addEventListener('change', () => {
-      const key = chk.getAttribute('data-col-key');
-      const label = chk.getAttribute('data-col-label');
-      if (chk.checked) {
-        if (!tpl.tableColumns.some((c) => c.key === key)) {
-          tpl.tableColumns.push({ key, label });
-        }
-      } else {
-        if (tpl.tableColumns.length <= 1) {
-          chk.checked = true;
-          alert('ต้องมีอย่างน้อย 1 คอลัมน์');
-          return;
-        }
-        tpl.tableColumns = tpl.tableColumns.filter((c) => c.key !== key);
-      }
-      saveTemplates(true);
+      const key = chk.getAttribute('data-col-key'), label = chk.getAttribute('data-col-label');
+      if (chk.checked) { if (!tpl.tableColumns.some((c) => c.key === key)) tpl.tableColumns.push({ key, label }); }
+      else { if (tpl.tableColumns.length <= 1) { chk.checked = true; alert('ต้องมีอย่างน้อย 1 คอลัมน์'); return; } tpl.tableColumns = tpl.tableColumns.filter((c) => c.key !== key); }
+      saveTemplates(true); renderExcelVarButtons();
     });
   });
 }
 
 function renderAdminDesignerData() {
-  renderWorkGroupDropdowns();
-  renderTemplateDropdown();
-  renderAdminWorkGroupsList();
-  renderAdminButtonsList();
-  renderAdminColumnsList();
+  renderWorkGroupDropdowns(); renderTemplateDropdown(); renderAdminWorkGroupsList(); renderAdminButtonsList(); renderAdminColumnsList();
   document.getElementById('cfgSiteTitle').value = siteConfig.siteTitle || '';
   document.getElementById('cfgSiteSubtitle').value = siteConfig.siteSubtitle || '';
   document.getElementById('cfgSiteBanner').value = siteConfig.bannerText || '';
@@ -4438,37 +3664,28 @@ function renderAdminDesignerData() {
 function openAdminDesigner() {
   renderAdminDesignerData();
   const modal = document.getElementById('adminDesignerModal');
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
 }
 
 function closeAdminDesigner() {
   const modal = document.getElementById('adminDesignerModal');
-  modal.classList.add('hidden');
-  modal.classList.remove('flex');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
 }
 
 // ==========================================
-// 9. เชื่อมต่อปุ่มและการทำงานทั้งหมด (Event Bindings)
+// 9. เชื่อมต่อปุ่มและการทำงานทั้งหมด
 // ==========================================
 
 function applyZoom(scale) {
   currentZoomScale = scale;
-  const wrap = document.getElementById('previewZoomWrap');
-  const label = document.getElementById('zoomLabel');
+  const wrap = document.getElementById('previewZoomWrap'), label = document.getElementById('zoomLabel');
   if (wrap) wrap.style.transform = `scale(${scale})`;
   if (label) label.textContent = `${Math.round(scale * 100)}%`;
 }
 
 function bindAllEvents() {
-  document.getElementById('workGroupSelect')?.addEventListener('change', (e) => {
-    selectWorkGroup(e.target.value);
-  });
-
-  document.getElementById('templateSelect')?.addEventListener('change', (e) => {
-    if (e.target.value) selectTemplate(e.target.value);
-  });
-
+  document.getElementById('workGroupSelect')?.addEventListener('change', (e) => selectWorkGroup(e.target.value));
+  document.getElementById('templateSelect')?.addEventListener('change', (e) => { if (e.target.value) selectTemplate(e.target.value); });
   document.getElementById('sidebarAdminWorkBtn')?.addEventListener('click', openAdminDesigner);
 
   document.getElementById('saveUnifiedFormBtn')?.addEventListener('click', saveUnifiedForm);
@@ -4476,43 +3693,25 @@ function bindAllEvents() {
   document.getElementById('downloadDocBtn')?.addEventListener('click', exportToWordDoc);
   document.getElementById('printPdfBtn')?.addEventListener('click', printPdf);
 
-  document.getElementById('dedupeSchoolChk')?.addEventListener('change', (e) => {
-    dedupeSchoolsForEnvelope = e.target.checked;
-    injectDataIntoForm();
-  });
-
-  document.querySelectorAll('input[name="printMode"]').forEach((rad) => {
-    rad.addEventListener('change', (e) => {
-      printMode = e.target.value;
-      setDataApplyStatus('🟡 เปลี่ยนโหมดพิมพ์แล้ว — กด "📥 นำเข้าข้อมูลลงฟอร์ม" เพื่ออัปเดตเอกสาร', true);
-    });
-  });
+  document.getElementById('dedupeSchoolChk')?.addEventListener('change', (e) => { dedupeSchoolsForEnvelope = e.target.checked; injectDataIntoForm(); });
+  document.querySelectorAll('input[name="printMode"]').forEach((rad) => rad.addEventListener('change', (e) => {
+    printMode = e.target.value;
+    setDataApplyStatus('🟡 เปลี่ยนโหมดพิมพ์แล้ว — กด "📥 นำเข้าข้อมูลลงฟอร์ม" เพื่ออัปเดตเอกสาร', true);
+  }));
 
   document.getElementById('includeAttachmentChk')?.addEventListener('change', (e) => {
-    includeAttachment = e.target.checked;
-    setFormSaveStatus('dirty');
-    if (isManualLayoutActive || isWordEditMode) {
-      injectDataIntoForm();
-    } else {
-      renderFreshPreviewFromTemplate();
-    }
+    includeAttachment = e.target.checked; setFormSaveStatus('dirty');
+    if (isManualLayoutActive || isWordEditMode) injectDataIntoForm(); else renderFreshPreviewFromTemplate();
   });
 
   document.getElementById('includeCopyStampChk')?.addEventListener('change', (e) => {
-    includeCopyStamp = e.target.checked;
-    setFormSaveStatus('dirty');
-    if (!isManualLayoutActive && !isWordEditMode) {
-      renderFreshPreviewFromTemplate();
-    } else {
-      const root = document.getElementById('a4PreviewRoot');
-      root.querySelectorAll('.a4-page[data-page-type="external"], .a4-page[data-page-type="memo"]').forEach((p) => {
+    includeCopyStamp = e.target.checked; setFormSaveStatus('dirty');
+    if (!isManualLayoutActive && !isWordEditMode) renderFreshPreviewFromTemplate();
+    else {
+      document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p) => {
         const existing = p.querySelector('[data-doc-region="copyStamp"], [data-slot^="copyStamp"]');
-        if (includeCopyStamp && !existing) {
-          const stamp = makeFreeP('สำเนา', 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;', 'copyStamp_0');
-          p.insertBefore(stamp, p.firstChild);
-        } else if (!includeCopyStamp && existing) {
-          existing.remove();
-        }
+        if (includeCopyStamp && !existing) p.insertBefore(makeFreeP('สำเนา', 'text-align:center; color:#cc1111; font-weight:bold; font-size:26pt; line-height:1; margin:0 0 4pt 0;', 'copyStamp_0'), p.firstChild);
+        else if (!includeCopyStamp && existing) existing.remove();
       });
     }
   });
@@ -4528,34 +3727,25 @@ function bindAllEvents() {
   });
 
   document.getElementById('refreshBodyBtn')?.addEventListener('click', () => {
-    const tpl = getActiveTemplate();
-    if (!tpl) return;
+    const tpl = getActiveTemplate(); if (!tpl) return;
     customBodyText = buildAutoBodyText(tpl, fieldValues, peopleList[0]);
     document.getElementById('customBodyTextarea').value = customBodyText;
     if (!isManualLayoutActive && !isWordEditMode) renderFreshPreviewFromTemplate();
   });
 
   document.getElementById('customBodyTextarea')?.addEventListener('input', (e) => {
-    customBodyText = e.target.value;
-    autoBodySync = false;
-    document.getElementById('autoBodySyncChk').checked = false;
+    customBodyText = e.target.value; autoBodySync = false; document.getElementById('autoBodySyncChk').checked = false;
     setFormSaveStatus('dirty');
     const tpl = getActiveTemplate();
     if (isManualLayoutActive || isWordEditMode) {
       document.querySelectorAll('#a4PreviewRoot .a4-page[data-page-type="external"], #a4PreviewRoot .a4-page[data-page-type="memo"]').forEach((p, idx) => {
-        const person = printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0];
-        updatePage1DataFromSidebar(p, tpl, fieldValues, person);
+        updatePage1DataFromSidebar(p, tpl, fieldValues, printMode === 'individual' ? (peopleList[idx] || peopleList[0]) : peopleList[0]);
       });
-    } else {
-      renderFreshPreviewFromTemplate();
-    }
+    } else renderFreshPreviewFromTemplate();
   });
 
   const zoomRange = document.getElementById('zoomRange');
-  if (zoomRange) {
-    applyZoom(parseFloat(zoomRange.value) || 0.72);
-    zoomRange.addEventListener('input', (e) => applyZoom(parseFloat(e.target.value)));
-  }
+  if (zoomRange) { applyZoom(parseFloat(zoomRange.value) || 0.72); zoomRange.addEventListener('input', (e) => applyZoom(parseFloat(e.target.value))); }
 
   // Excel Modal & File Upload
   document.getElementById('openExcelModalBtn')?.addEventListener('click', openExcelModal);
@@ -4564,108 +3754,67 @@ function bindAllEvents() {
   document.getElementById('cancelExcelModalBtn')?.addEventListener('click', () => closeExcelModal(false));
   document.getElementById('saveExcelModalBtn')?.addEventListener('click', saveExcelModalChanges);
 
-  document.getElementById('excelFileInput')?.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (file) handleExcelFileUpload(file, true);
-    e.target.value = '';
-  });
-
-  document.getElementById('modalExcelFileInput')?.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (file) handleExcelFileUpload(file, false);
-    e.target.value = '';
-  });
-
+  document.getElementById('excelFileInput')?.addEventListener('change', (e) => { if (e.target.files[0]) handleExcelFileUpload(e.target.files[0], true); e.target.value = ''; });
+  document.getElementById('modalExcelFileInput')?.addEventListener('change', (e) => { if (e.target.files[0]) handleExcelFileUpload(e.target.files[0], false); e.target.value = ''; });
   document.getElementById('downloadExcelTplBtn')?.addEventListener('click', downloadExcelTemplate);
   document.getElementById('modalDownloadTplBtn')?.addEventListener('click', downloadExcelTemplate);
   document.getElementById('exportCurrentExcelBtn')?.addEventListener('click', () => exportCurrentExcel(peopleList));
   document.getElementById('modalExportExcelBtn')?.addEventListener('click', () => exportCurrentExcel(draftPeopleList));
+  document.getElementById('modalAddRowBtn')?.addEventListener('click', () => { draftPeopleList.push(createEmptyRow()); excelHasUnsavedChanges = true; renderFullExcelTable(); });
+  document.getElementById('modalClearRowsBtn')?.addEventListener('click', () => { if (confirm('ต้องการล้างข้อมูลในตารางทั้งหมดหรือไม่?')) { draftPeopleList = [createEmptyRow()]; excelHasUnsavedChanges = true; renderFullExcelTable(); } });
 
-  document.getElementById('modalAddRowBtn')?.addEventListener('click', () => {
-    draftPeopleList.push(createEmptyRow());
-    excelHasUnsavedChanges = true;
-    renderFullExcelTable();
-  });
-
-  document.getElementById('modalClearRowsBtn')?.addEventListener('click', () => {
-    if (!confirm('ต้องการล้างข้อมูลในตารางทั้งหมดหรือไม่?')) return;
-    draftPeopleList = [createEmptyRow()];
-    excelHasUnsavedChanges = true;
-    renderFullExcelTable();
-  });
-
-  // Paste Modal
   document.getElementById('modalPasteBtn')?.addEventListener('click', openPasteModal);
   document.getElementById('closePasteModalBtn')?.addEventListener('click', closePasteModal);
   document.getElementById('cancelPasteBtn')?.addEventListener('click', closePasteModal);
   document.getElementById('confirmPasteBtn')?.addEventListener('click', confirmPasteImport);
 
+  // Field Mapper Modal
+  document.getElementById('openMapperFromAdminHeaderBtn')?.addEventListener('click', openFieldMapperModal);
+  document.getElementById('openFieldMapperBtn')?.addEventListener('click', openFieldMapperModal);
+  document.getElementById('openMapperFromAdminDesignerBtn')?.addEventListener('click', () => { closeAdminDesigner(); openFieldMapperModal(); });
+  document.getElementById('closeFieldMapperBtn')?.addEventListener('click', closeFieldMapperModal);
+  document.getElementById('cancelFieldMapperBtn')?.addEventListener('click', closeFieldMapperModal);
+  document.getElementById('saveFieldMapperBtn')?.addEventListener('click', saveFieldMapperSettings);
+  document.getElementById('mapperExcelSampleInput')?.addEventListener('change', (e) => {
+    if (e.target.files[0]) handleExcelFileUpload(e.target.files[0], true, () => { renderExcelColMappingTable(); renderMapperVarPills(); });
+    e.target.value = '';
+  });
+
   // Word Ribbon & Free Editing
-  const wordRibbon = document.getElementById('wordRibbon');
-  wordRibbon?.addEventListener('mousedown', (e) => {
-    if (e.target.closest('button')) e.preventDefault();
-  });
-
-  document.getElementById('toggleWordEditBtn')?.addEventListener('click', () => {
-    isWordEditMode = !isWordEditMode;
-    updateWordEditStatusUI();
-  });
-
+  document.getElementById('wordRibbon')?.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  document.getElementById('toggleWordEditBtn')?.addEventListener('click', () => { isWordEditMode = !isWordEditMode; updateWordEditStatusUI(); });
   document.getElementById('resetWordEditBtn')?.addEventListener('click', () => {
     if (!confirm('ล้างการจัดหน้าอิสระทั้งหมดกลับไปเป็นค่าเดิมของแบบฟอร์มใช่หรือไม่?')) return;
     const tpl = getActiveTemplate();
     if (tpl) {
-      tpl.savedFormHtml = '';
-      tpl.customLineStyles = {};
-      const map = getSavedPagesMap();
-      delete map[tpl.id];
-      localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(map));
-      saveTemplates(false);
+      tpl.savedFormHtml = ''; tpl.customLineStyles = {};
+      const map = getSavedPagesMap(); delete map[tpl.id];
+      localStorage.setItem(STORAGE_KEY_SAVED_PAGES, JSON.stringify(map)); saveTemplates(false);
     }
-    isManualLayoutActive = false;
-    isWordEditMode = true;
-    renderPreview(true, true);
-    updateWordCharStatusUI(null);
+    isManualLayoutActive = false; isWordEditMode = true; renderPreview(true, true); updateWordCharStatusUI(null);
     setFormSaveStatus('dirty', '↺ ล้างการจัดหน้าแล้ว — จัดอิสระใหม่แล้วกด "💾 บันทึกฟอร์ม" เพื่อล็อค');
   });
 
   const previewRoot = document.getElementById('a4PreviewRoot');
-  previewRoot?.addEventListener('click', () => {
-    if (isWordEditMode) {
-      const blk = getCurrentEditableBlock();
-      getCurrentTableCell();
-      updateWordCharStatusUI(blk);
-    }
-  });
-  previewRoot?.addEventListener('keyup', () => {
-    if (isWordEditMode) {
-      const blk = getCurrentEditableBlock();
-      getCurrentTableCell();
-      updateWordCharStatusUI(blk);
-    }
-  });
-  previewRoot?.addEventListener('input', () => {
-    if (isWordEditMode) markManualLayoutDirty();
-  });
+  previewRoot?.addEventListener('click', () => { if (isWordEditMode) { const blk = getCurrentEditableBlock(); getCurrentTableCell(); updateWordCharStatusUI(blk); } });
+  previewRoot?.addEventListener('keyup', () => { if (isWordEditMode) { const blk = getCurrentEditableBlock(); getCurrentTableCell(); updateWordCharStatusUI(blk); } });
+  previewRoot?.addEventListener('input', () => { if (isWordEditMode) markManualLayoutDirty(); });
 
   document.getElementById('wordBoldBtn')?.addEventListener('click', () => execWordCommand('bold'));
   document.getElementById('wordItalicBtn')?.addEventListener('click', () => execWordCommand('italic'));
   document.getElementById('wordUnderlineBtn')?.addEventListener('click', () => execWordCommand('underline'));
-
   document.getElementById('wordAlignLeftBtn')?.addEventListener('click', () => setBlockTextAlign('left'));
   document.getElementById('wordAlignCenterBtn')?.addEventListener('click', () => setBlockTextAlign('center'));
   document.getElementById('wordAlignRightBtn')?.addEventListener('click', () => setBlockTextAlign('right'));
   document.getElementById('wordAlignJustifyBtn')?.addEventListener('click', () => setBlockTextAlign('justify'));
   document.getElementById('wordDistributeFullBtn')?.addEventListener('click', distributeLineFullWidth);
   document.getElementById('wordJustifyAllBodyBtn')?.addEventListener('click', justifyAllBodyParagraphs);
-
   document.getElementById('wordCondenseBtn')?.addEventListener('click', () => adjustCharSpacing(-0.15));
   document.getElementById('wordExpandBtn')?.addEventListener('click', () => adjustCharSpacing(0.15));
   document.getElementById('wordFontSmallerBtn')?.addEventListener('click', () => adjustTargetFontSize(-0.5));
   document.getElementById('wordFontLargerBtn')?.addEventListener('click', () => adjustTargetFontSize(0.5));
   document.getElementById('wordResetCharFormatBtn')?.addEventListener('click', resetTargetCharFormat);
   document.getElementById('wordEqualizeFontBtn')?.addEventListener('click', equalizePageFontSizes);
-
   document.getElementById('wordShiftLeftBtn')?.addEventListener('click', () => shiftBlockHorizontal(-5));
   document.getElementById('wordShiftRightBtn')?.addEventListener('click', () => shiftBlockHorizontal(5));
   document.getElementById('wordIndentMinusBtn')?.addEventListener('click', () => adjustBlockIndent(-5));
@@ -4676,7 +3825,7 @@ function bindAllEvents() {
   document.getElementById('wordMoveUpBtn')?.addEventListener('click', () => moveBlockVertical(-1));
   document.getElementById('wordMoveDownBtn')?.addEventListener('click', () => moveBlockVertical(1));
   document.getElementById('wordInsertTabBtn')?.addEventListener('click', () => insertHtmlAtCaret('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'));
-  document.getElementById('wordInsertLineBtn')?.addEventListener('click', () => {
+ document.getElementById('wordInsertLineBtn')?.addEventListener('click', () => {
     const block = getCurrentEditableBlock();
     if (block && block.parentElement) {
       const p = makeFreeP('&nbsp;', `margin:0; font-size:${workingLayoutConfig.fontSizePt}pt; color:#000000;`);
@@ -4749,11 +3898,8 @@ function bindAllEvents() {
         }
         const savedMap = getSavedPagesMap();
         imported.forEach((nt) => {
-          if (nt.savedFormHtml) {
-            savedMap[nt.id] = { html: nt.savedFormHtml, savedAt: formatNowTime() };
-          } else {
-            delete savedMap[nt.id];
-          }
+          if (nt.savedFormHtml) savedMap[nt.id] = { html: nt.savedFormHtml, savedAt: formatNowTime() };
+          else delete savedMap[nt.id];
           const idx = templates.findIndex((t) => t.id === nt.id);
           if (idx >= 0) templates[idx] = nt;
           else templates.push(nt);
@@ -4914,11 +4060,7 @@ function bindAllEvents() {
   document.getElementById('quickAddButtonBtn')?.addEventListener('click', openAdminDesigner);
   document.getElementById('closeAdminDesignerBtn')?.addEventListener('click', closeAdminDesigner);
   document.getElementById('btnActionTypeInput')?.addEventListener('change', syncBtnTargetInputs);
-
-  document.getElementById('openManageFromAdminBtn')?.addEventListener('click', () => {
-    closeAdminDesigner();
-    openManageModal();
-  });
+  document.getElementById('openManageFromAdminBtn')?.addEventListener('click', () => { closeAdminDesigner(); openManageModal(); });
 
   document.getElementById('resetWorkGroupFormBtn')?.addEventListener('click', () => {
     document.getElementById('editWorkGroupId').value = '';
@@ -4932,26 +4074,16 @@ function bindAllEvents() {
     const icon = document.getElementById('wgIconInput').value.trim() || '📁';
     const desc = document.getElementById('wgDescInput').value.trim();
     const editId = document.getElementById('editWorkGroupId').value;
-    if (!name) {
-      alert('กรุณากรอกชื่องาน / หมวดหมู่');
-      return;
-    }
-
-    if (!Array.isArray(siteConfig.workGroups)) {
-      siteConfig.workGroups = JSON.parse(JSON.stringify(DEFAULT_WORK_GROUPS));
-    }
-
+    if (!name) { alert('กรุณากรอกชื่องาน / หมวดหมู่'); return; }
+    if (!Array.isArray(siteConfig.workGroups)) siteConfig.workGroups = JSON.parse(JSON.stringify(DEFAULT_WORK_GROUPS));
     if (editId) {
       const idx = siteConfig.workGroups.findIndex((w) => w.id === editId);
-      if (idx >= 0) {
-        siteConfig.workGroups[idx] = { id: editId, name, icon, description: desc };
-      }
+      if (idx >= 0) siteConfig.workGroups[idx] = { id: editId, name, icon, description: desc };
     } else {
       const newId = `work-${Date.now()}`;
       siteConfig.workGroups.push({ id: newId, name, icon, description: desc });
       activeWorkGroupId = newId;
     }
-
     saveSiteConfig(true);
     renderAdminWorkGroupsList();
     renderTemplateDropdown();
@@ -4970,29 +4102,18 @@ function bindAllEvents() {
     const color = document.getElementById('btnColorInput').value;
     const editId = document.getElementById('editBtnId').value;
     let targetValue = '';
-    if (actionType === 'select_template') {
-      targetValue = document.getElementById('btnTargetTplSelect').value;
-    } else if (actionType === 'select_workgroup') {
-      targetValue = document.getElementById('btnTargetWgSelect').value;
-    } else if (actionType === 'open_url') {
-      targetValue = document.getElementById('btnTargetInput').value.trim();
-    }
-
-    if (!label) {
-      alert('กรุณากรอกชื่อปุ่ม');
-      return;
-    }
+    if (actionType === 'select_template') targetValue = document.getElementById('btnTargetTplSelect').value;
+    else if (actionType === 'select_workgroup') targetValue = document.getElementById('btnTargetWgSelect').value;
+    else if (actionType === 'open_url') targetValue = document.getElementById('btnTargetInput').value.trim();
+    if (!label) { alert('กรุณากรอกชื่อปุ่ม'); return; }
 
     if (!Array.isArray(siteConfig.buttons)) siteConfig.buttons = [];
     if (editId) {
       const idx = siteConfig.buttons.findIndex((b) => b.id === editId);
-      if (idx >= 0) {
-        siteConfig.buttons[idx] = { id: editId, label, actionType, targetValue, color, visible: true };
-      }
+      if (idx >= 0) siteConfig.buttons[idx] = { id: editId, label, actionType, targetValue, color, visible: true };
     } else {
       siteConfig.buttons.push({ id: `btn_${Date.now()}`, label, actionType, targetValue, color, visible: true });
     }
-
     saveSiteConfig(true);
     renderAdminButtonsList();
     document.getElementById('resetBtnFormBtn')?.click();
@@ -5012,14 +4133,12 @@ function bindAllEvents() {
     const key = document.getElementById('newColKeyInput').value.trim();
     const label = document.getElementById('newColLabelInput').value.trim();
     const tpl = getActiveTemplate();
-    if (!tpl || !key || !label) {
-      alert('กรุณากรอกทั้งรหัสตัวแปร (key) และชื่อหัวคอลัมน์');
-      return;
-    }
+    if (!tpl || !key || !label) { alert('กรุณากรอกทั้งรหัสตัวแปร (key) และชื่อหัวคอลัมน์'); return; }
     if (!tpl.tableColumns.some((c) => c.key === key)) {
       tpl.tableColumns.push({ key, label });
       saveTemplates(true);
       renderAdminColumnsList();
+      renderExcelVarButtons();
     }
     document.getElementById('newColKeyInput').value = '';
     document.getElementById('newColLabelInput').value = '';
@@ -5029,11 +4148,8 @@ function bindAllEvents() {
   document.getElementById('saveAppsScriptUrlBtn')?.addEventListener('click', async () => {
     const url = document.getElementById('appsScriptUrlInput').value.trim();
     localStorage.setItem(STORAGE_KEY_APPS_SCRIPT_URL, url);
-    if (url) {
-      await pullStateFromCloud(true);
-    } else {
-      updateSyncBadge('offline');
-    }
+    if (url) await pullStateFromCloud(true);
+    else updateSyncBadge('offline');
   });
   document.getElementById('pullCloudNowBtn')?.addEventListener('click', () => pullStateFromCloud(true));
   document.getElementById('pushCloudNowBtn')?.addEventListener('click', () => pushStateToCloud(true));
