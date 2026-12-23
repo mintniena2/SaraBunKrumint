@@ -1,7 +1,7 @@
 // ==========================================
 // ระบบสร้างเอกสารราชการอัจฉริยะ (สกร.)
-// - แยกหมวดหมู่ "งาน" + จ่าหน้าซองจดหมาย (แนวนอน 2 ช่อง/หน้า) + ปลดล็อคซองจดหมายขยับขึ้น-ลง-ซ้าย-ขวาอิสระ
-// - Admin ตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม + ปุ่มจิ้มวางตัวแปร {{...}} ตรงไหนบนกระดาษก็ได้
+// - ตั้งแนวกระดาษ (แนวตั้ง / แนวนอน) + ขนาดซองจดหมายสีขาว (1 ซอง/หน้า ไม่มีกรอบ) หรือ A4 2 ซอง/หน้า
+// - แยกหมวดหมู่ "งาน" + ปลดล็อคจัดอิสระทั้งหน้า + จิ้มวางตัวแปร {{...}} ตรงไหนบนกระดาษก็ได้
 // - ปุ่มบันทึกฟอร์มเดียว (💾 บันทึกฟอร์ม) + ปุ่มนำเข้าข้อมูลลงฟอร์ม (📥) โดยฟอร์มที่ล็อคไว้ไม่ขยับ
 // - ซิงค์กับ Google Sheets (Apps Script) อัตโนมัติทุกเครื่อง
 // ==========================================
@@ -46,7 +46,21 @@ const DEFAULT_LAYOUT_CONFIG = {
   signGapPt: 38,
   footerTopPt: 20,
   closingLetterSpacingPx: -0.35,
-  closingNoWrap: true
+  closingNoWrap: true,
+  paperSize: 'A4',
+  paperOrientation: '',
+  customWidthMm: 220,
+  customHeightMm: 110,
+  envelopePerPage: 2,
+  envelopeShowBorder: true
+};
+
+const PAPER_SIZE_PRESETS = {
+  A4: { shortMm: 210, longMm: 297, label: 'A4' },
+  ENV_DL: { shortMm: 110, longMm: 220, label: 'ซองขาว เบอร์ 9/DL' },
+  ENV_9_TH: { shortMm: 108, longMm: 235, label: 'ซองขาวราชการ 9/125' },
+  ENV_C5: { shortMm: 162, longMm: 229, label: 'ซองขาว C5' },
+  ENV_C4: { shortMm: 229, longMm: 324, label: 'ซองเอกสาร C4' }
 };
 
 const MASTER_COLUMNS = [
@@ -159,7 +173,7 @@ const DEFAULT_TEMPLATES = [
   {
     id: 'envelope-outbound-verify',
     workGroupId: 'work-qualification',
-    name: 'จ่าหน้าซองจดหมาย — ส่งออกตรวจสอบวุฒิ (แนวนอน 2 ซอง/หน้า)',
+    name: 'จ่าหน้าซองจดหมาย — ส่งออกตรวจสอบวุฒิ',
     shortName: 'จ่าหน้าซองส่งออกตรวจสอบวุฒิ',
     category: 'envelope',
     envelopeMode: 'outbound',
@@ -200,7 +214,7 @@ const DEFAULT_TEMPLATES = [
   {
     id: 'envelope-return-verify',
     workGroupId: 'work-qualification',
-    name: 'จ่าหน้าซองจดหมาย — ตอบกลับตรวจสอบวุฒิ (แนวนอน 2 ซอง/หน้า)',
+    name: 'จ่าหน้าซองจดหมาย — ตอบกลับตรวจสอบวุฒิ',
     shortName: 'จ่าหน้าซองตอบกลับตรวจสอบวุฒิ',
     category: 'envelope',
     envelopeMode: 'return',
@@ -610,6 +624,7 @@ async function saveUnifiedForm() {
   tpl.includeCopyStampDefault = includeCopyStamp;
   readLayoutPanelInputs();
   tpl.layoutConfig = Object.assign({}, workingLayoutConfig);
+  tpl.orientation = getEffectivePageGeometry(tpl, workingLayoutConfig).orientation;
   captureCustomLineStylesFromDom(tpl);
 
   const pages = Array.from(document.querySelectorAll('#a4PreviewRoot .a4-page'));
@@ -734,12 +749,10 @@ function resolveEnvelopeSlotValues(tpl, vals, schoolRow) {
   let rTitle = evalSlot('recTitle');
   let rSchool = evalSlot('recSchool');
 
-  // ถ้าไม่ได้ตั้งสูตรเอง และ "เรียน" ว่างแต่มีชื่อโรงเรียน -> เติม "ผู้อำนวยการ + ชื่อโรงเรียน" ให้โดยอัตโนมัติ!
   if (!sb.recTitle && !rTitle && rSchool) {
     rTitle = rSchool.startsWith('ผู้อำนวยการ') ? rSchool : `ผู้อำนวยการ${rSchool}`;
     if (!sb.recSchool) rSchool = '';
   }
-  // ถ้าไม่ได้ตั้งสูตรเอง และ rTitle ลงท้ายด้วยชื่อโรงเรียนอยู่แล้ว ไม่ต้องซ้ำชื่อโรงเรียนบรรทัด 2
   if (!sb.recSchool && rTitle && rSchool && rTitle.includes(rSchool)) {
     rSchool = '';
   }
@@ -763,7 +776,6 @@ function populateEnvelopeBoxFromData(boxEl, tpl, vals, schoolRow) {
   const setRoleHtml = (role, textVal) => {
     const els = Array.from(boxEl.querySelectorAll(`[data-env-role="${role}"]`));
     if (els.length === 0) return;
-    // ลบบรรทัดซ้ำที่อาจเกิดจากการกด Enter ทิ้งให้เหลือตัวเดียว
     for (let i = 1; i < els.length; i++) els[i].remove();
     const el = els[0];
     if (el.querySelector('[data-bind-tpl]')) {
@@ -867,7 +879,6 @@ function applyExcelPersonToPage1PreservingLayout(pageEl, tpl, vals, person) {
   const eff = getEffectiveValuesForPerson(vals, person);
   const sb = tpl.slotBindings || {};
 
-  // อัปเดตชิปตัวแปรที่แอดมินวางไว้เองบนหน้ากระดาษทุกจุด
   applyBoundChipsInElement(pageEl, eff, person, tpl);
 
   if (sb.subject) {
@@ -940,9 +951,10 @@ function updatePage1DataFromSidebar(pageEl, tpl, vals, person) {
   if (tpl.category === 'envelope') {
     const boxes = pageEl.querySelectorAll('.envelope-box:not(.envelope-box-empty)');
     const schools = getEnvelopeSchoolsList();
+    const perPage = workingLayoutConfig.envelopePerPage === 1 ? 1 : 2;
     const pageIdx = parseInt(pageEl.getAttribute('data-page-idx') || '0', 10);
     boxes.forEach((b, slotIdx) => {
-      const schoolRow = schools[pageIdx * 2 + slotIdx];
+      const schoolRow = schools[pageIdx * perPage + slotIdx];
       if (schoolRow) populateEnvelopeBoxFromData(b, tpl, vals, schoolRow);
     });
     return;
@@ -1022,6 +1034,8 @@ function injectDataIntoForm() {
 
   if (tpl.category === 'envelope') {
     const schools = getEnvelopeSchoolsList();
+    const geom = getEffectivePageGeometry(tpl, workingLayoutConfig);
+    const perPage = workingLayoutConfig.envelopePerPage === 1 ? 1 : 2;
     let baseEnvPage = root.querySelector('.a4-page[data-page-type="envelope"]');
     if (!baseEnvPage && savedHtml) {
       const tmp = document.createElement('div');
@@ -1032,7 +1046,7 @@ function injectDataIntoForm() {
 
     if (!baseEnvPage || !baseBox) {
       renderFreshPreviewFromTemplate();
-      setDataApplyStatus(`✅ นำเข้า ${schools.length} ซอง (1 ช่อง/โรงเรียน) เรียบร้อยแล้ว`);
+      setDataApplyStatus(`✅ นำเข้า ${schools.length} ซอง (${perPage} ซอง/หน้า) เรียบร้อยแล้ว`);
       return;
     }
 
@@ -1040,10 +1054,15 @@ function injectDataIntoForm() {
     const boxTemplate = baseBox.cloneNode(true);
     const frag = document.createDocumentFragment();
 
-    for (let i = 0; i < schools.length; i += 2) {
-      const pIdx = Math.floor(i / 2);
+    for (let i = 0; i < schools.length; i += perPage) {
+      const pIdx = Math.floor(i / perPage);
       const pClone = pageShell.cloneNode(true);
       pClone.setAttribute('data-page-idx', String(pIdx));
+      pClone.setAttribute('data-orientation', geom.orientation);
+      pClone.classList.toggle('a4-page-landscape', geom.isLandscape);
+      pClone.classList.toggle('envelope-single', perPage === 1);
+      pClone.classList.toggle('envelope-no-border', workingLayoutConfig.envelopeShowBorder === false);
+
       const grid = pClone.querySelector('.envelope-sheet-grid');
       if (grid) {
         grid.innerHTML = '';
@@ -1052,16 +1071,18 @@ function injectDataIntoForm() {
         populateEnvelopeBoxFromData(box1, tpl, fieldValues, schools[i]);
         grid.appendChild(box1);
 
-        if (schools[i + 1]) {
-          const box2 = boxTemplate.cloneNode(true);
-          box2.setAttribute('data-envelope-slot', '1');
-          populateEnvelopeBoxFromData(box2, tpl, fieldValues, schools[i + 1]);
-          grid.appendChild(box2);
-        } else {
-          const emptySlot = document.createElement('div');
-          emptySlot.className = 'envelope-box envelope-box-empty';
-          emptySlot.style.cssText = 'visibility:hidden; border:none;';
-          grid.appendChild(emptySlot);
+        if (perPage === 2) {
+          if (schools[i + 1]) {
+            const box2 = boxTemplate.cloneNode(true);
+            box2.setAttribute('data-envelope-slot', '1');
+            populateEnvelopeBoxFromData(box2, tpl, fieldValues, schools[i + 1]);
+            grid.appendChild(box2);
+          } else {
+            const emptySlot = document.createElement('div');
+            emptySlot.className = 'envelope-box envelope-box-empty';
+            emptySlot.style.cssText = 'visibility:hidden; border:none;';
+            grid.appendChild(emptySlot);
+          }
         }
       }
       frag.appendChild(pClone);
@@ -1071,7 +1092,8 @@ function injectDataIntoForm() {
     root.appendChild(frag);
     const totalPages = root.querySelectorAll('.a4-page').length;
     document.getElementById('previewMetaLabel').textContent =
-      `กระดาษ A4 แนวนอน · ${schools.length} ซอง (ช่องละ 1 โรงเรียน) · ${totalPages} หน้า`;
+      `${geom.label} · ${geom.isLandscape ? 'แนวนอน' : 'แนวตั้ง'} · ${schools.length} ซอง (${perPage} ซอง/หน้า) · ${totalPages} หน้า`;
+    syncPageDomClassesOnly();
     updateWordEditStatusUI();
     setDataApplyStatus(`✅ นำเข้า ${schools.length} โรงเรียน ลงซอง ${totalPages} หน้าเรียบร้อย (คงรูปฟอร์มเดิม 100% · ${formatNowTime()})`);
     return;
@@ -1148,8 +1170,10 @@ function injectDataIntoForm() {
   }
 
   const totalPages = root.querySelectorAll('.a4-page').length;
+  const geom = getEffectivePageGeometry(tpl, workingLayoutConfig);
   document.getElementById('previewMetaLabel').textContent =
-    `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า`;
+    `${geom.label} · ${peopleList.length} รายชื่อ · ${totalPages} หน้า`;
+  syncPageDomClassesOnly();
   updateWordEditStatusUI();
   setDataApplyStatus(`✅ นำเข้า ${peopleList.length} รายชื่อลงฟอร์มเรียบร้อย (คงรูปฟอร์มเดิม 100% · ${formatNowTime()})`);
 }
@@ -1371,8 +1395,41 @@ function getEffectiveParagraphs(tpl, vals, person) {
 }
 
 // ==========================================
-// 3. ระบบจัดช่องไฟ, ปลดล็อคซองจดหมายและทุกหน้าอิสระ, ล็อคพิมพ์
+// 3. ระบบจัดช่องไฟ, แนวกระดาษ, ซองจดหมายสีขาว, ปลดล็อคอิสระ
 // ==========================================
+
+function getEffectivePageGeometry(tpl, cfg) {
+  const c = cfg || workingLayoutConfig;
+  const orientation = c.paperOrientation || (tpl && tpl.orientation) || (tpl && tpl.category === 'envelope' ? 'landscape' : 'portrait');
+  const isLandscape = orientation === 'landscape';
+  const paperSize = c.paperSize || 'A4';
+
+  let widthMm = 210;
+  let heightMm = 297;
+  let label = 'A4';
+
+  if (paperSize === 'CUSTOM') {
+    const w = Math.max(70, Math.min(450, Number(c.customWidthMm) || 220));
+    const h = Math.max(70, Math.min(450, Number(c.customHeightMm) || 110));
+    widthMm = w;
+    heightMm = h;
+    label = 'กำหนดเอง';
+  } else {
+    const preset = PAPER_SIZE_PRESETS[paperSize] || PAPER_SIZE_PRESETS.A4;
+    widthMm = isLandscape ? preset.longMm : preset.shortMm;
+    heightMm = isLandscape ? preset.shortMm : preset.longMm;
+    label = preset.label;
+  }
+
+  return {
+    paperSize,
+    orientation,
+    isLandscape,
+    widthMm,
+    heightMm,
+    label: `${label} (${widthMm}×${heightMm} มม.)`
+  };
+}
 
 function applyLayoutStylesToDocument(cfg) {
   const root = document.documentElement;
@@ -1382,34 +1439,127 @@ function applyLayoutStylesToDocument(cfg) {
   root.style.setProperty('--doc-closing-spacing', `${cfg.closingLetterSpacingPx}px`);
 
   const tpl = getActiveTemplate();
-  const isEnv = tpl && (tpl.category === 'envelope' || tpl.orientation === 'landscape');
+  const geom = getEffectivePageGeometry(tpl, cfg);
+  const isEnv = tpl && tpl.category === 'envelope';
   const styleEl = document.getElementById('dynamicPrintPageStyle');
+
   if (styleEl) {
     const envTop = isEnv ? cfg.marginTopCm : (cfg.envelopeMarginTopCm || 1.2);
     const envBottom = isEnv ? cfg.marginBottomCm : (cfg.envelopeMarginTopCm || 1.2);
     const envLeft = isEnv ? cfg.marginLeftCm : (cfg.envelopeMarginSideCm || 1.5);
     const envRight = isEnv ? cfg.marginRightCm : (cfg.envelopeMarginSideCm || 1.5);
+    const printH = Math.max(50, geom.heightMm - 1);
 
     styleEl.textContent = `
+      @media screen {
+        .a4-page {
+          width: ${geom.widthMm}mm !important;
+          min-height: ${geom.heightMm}mm !important;
+        }
+        .a4-page-envelope {
+          height: ${geom.heightMm}mm !important;
+        }
+      }
       @media screen, print {
         .a4-page-external { padding: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm !important; }
         .a4-page-memo { padding: ${cfg.memoMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm !important; }
         .a4-page-attachment { padding: ${cfg.attachmentMarginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.attachmentMarginLeftCm}cm !important; }
-        .a4-page-envelope, .a4-page-landscape { padding: ${envTop}cm ${envRight}cm ${envBottom}cm ${envLeft}cm !important; }
+        .a4-page-envelope { padding: ${envTop}cm ${envRight}cm ${envBottom}cm ${envLeft}cm !important; }
       }
       @media print {
-        @page { size: ${isEnv ? '297mm 210mm' : '210mm 297mm'}; margin: 0mm; }
-        @page portraitPage { size: 210mm 297mm; margin: 0mm; }
-        @page attachment { size: 210mm 297mm; margin: 0mm; }
-        @page landscapePage { size: 297mm 210mm; margin: 0mm; }
+        @page { size: ${geom.widthMm}mm ${geom.heightMm}mm; margin: 0mm; }
+        @page portraitPage { size: ${geom.widthMm}mm ${geom.heightMm}mm; margin: 0mm; }
+        @page landscapePage { size: ${geom.widthMm}mm ${geom.heightMm}mm; margin: 0mm; }
+        @page attachment { size: ${geom.widthMm}mm ${geom.heightMm}mm; margin: 0mm; }
+        .a4-page:not(.a4-page-envelope) {
+          width: ${geom.widthMm}mm !important;
+          min-height: ${Math.max(50, geom.heightMm - 2)}mm !important;
+          height: auto !important;
+          max-height: none !important;
+          overflow: visible !important;
+        }
+        .a4-page-envelope {
+          width: ${geom.widthMm}mm !important;
+          min-height: ${printH}mm !important;
+          height: ${printH}mm !important;
+          max-height: ${printH}mm !important;
+          overflow: hidden !important;
+        }
       }
     `;
   }
 }
 
+function syncPaperAndEnvelopeUI() {
+  const tpl = getActiveTemplate();
+  const cfg = workingLayoutConfig;
+  const geom = getEffectivePageGeometry(tpl, cfg);
+
+  const pBtn = document.getElementById('quickPortraitBtn');
+  const lBtn = document.getElementById('quickLandscapeBtn');
+  if (pBtn && lBtn) {
+    const activeCls = 'px-2.5 py-1 rounded-md font-semibold cursor-pointer transition bg-blue-600 text-white shadow-xs';
+    const idleCls = 'px-2.5 py-1 rounded-md font-semibold cursor-pointer transition text-slate-700 hover:bg-slate-200';
+    pBtn.className = geom.isLandscape ? idleCls : activeCls;
+    lBtn.className = geom.isLandscape ? activeCls : idleCls;
+  }
+
+  const badge = document.getElementById('paperSizeMetaBadge');
+  if (badge) {
+    badge.textContent = `${geom.label} · ${geom.isLandscape ? 'แนวนอน' : 'แนวตั้ง'}`;
+  }
+
+  const borderChk = document.getElementById('envShowBorderChk');
+  if (borderChk) borderChk.checked = cfg.envelopeShowBorder !== false;
+
+  const presetSel = document.getElementById('envPresetSelect');
+  if (presetSel) {
+    const ps = cfg.paperSize || 'A4';
+    const perPage = cfg.envelopePerPage === 1 ? 1 : 2;
+    const noBorder = cfg.envelopeShowBorder === false;
+    if (ps === 'A4' && perPage === 2 && !noBorder) {
+      presetSel.value = geom.isLandscape ? 'A4_2UP' : 'A4_2UP_PORTRAIT';
+    } else if (ps === 'ENV_DL' && perPage === 1 && noBorder) presetSel.value = 'WHITE_DL';
+    else if (ps === 'ENV_9_TH' && perPage === 1 && noBorder) presetSel.value = 'WHITE_9_TH';
+    else if (ps === 'ENV_C5' && perPage === 1 && noBorder) presetSel.value = 'WHITE_C5';
+    else if (ps === 'ENV_C4' && perPage === 1 && noBorder) presetSel.value = 'WHITE_C4';
+    else if (ps === 'A4' && perPage === 1 && noBorder) presetSel.value = 'WHITE_A4_1UP';
+    else presetSel.value = 'CUSTOM';
+  }
+}
+
+function syncPageDomClassesOnly() {
+  const tpl = getActiveTemplate();
+  const geom = getEffectivePageGeometry(tpl, workingLayoutConfig);
+  const perPage = workingLayoutConfig.envelopePerPage === 1 ? 1 : 2;
+  const noBorder = workingLayoutConfig.envelopeShowBorder === false;
+
+  applyLayoutStylesToDocument(workingLayoutConfig);
+  syncPaperAndEnvelopeUI();
+
+  document.querySelectorAll('#a4PreviewRoot .a4-page').forEach((p) => {
+    p.setAttribute('data-orientation', geom.orientation);
+    p.classList.toggle('a4-page-landscape', geom.isLandscape);
+    if (p.getAttribute('data-page-type') === 'envelope') {
+      p.classList.toggle('envelope-single', perPage === 1);
+      p.classList.toggle('envelope-no-border', noBorder);
+    }
+  });
+}
+
 function syncLayoutPanelInputs() {
   const cfg = workingLayoutConfig;
+  const tpl = getActiveTemplate();
+  const geom = getEffectivePageGeometry(tpl, cfg);
   const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  setVal('lyPaperSize', cfg.paperSize || 'A4');
+  setVal('lyPaperOrientation', geom.orientation);
+  setVal('lyCustomWidthMm', geom.widthMm);
+  setVal('lyCustomHeightMm', geom.heightMm);
+  setVal('lyEnvelopePerPage', String(cfg.envelopePerPage === 1 ? 1 : 2));
+  const lyBorderChk = document.getElementById('lyEnvelopeShowBorder');
+  if (lyBorderChk) lyBorderChk.checked = cfg.envelopeShowBorder !== false;
+
   setVal('lyFontSizePt', cfg.fontSizePt);
   setVal('lyLineHeight', cfg.lineHeight);
   setVal('lyIndentMm', cfg.indentMm);
@@ -1427,6 +1577,8 @@ function syncLayoutPanelInputs() {
   setVal('lyClosingLetterSpacingPx', cfg.closingLetterSpacingPx);
   const chk = document.getElementById('lyClosingNoWrap');
   if (chk) chk.checked = Boolean(cfg.closingNoWrap);
+
+  syncPaperAndEnvelopeUI();
 }
 
 function readLayoutPanelInputs() {
@@ -1436,7 +1588,18 @@ function readLayoutPanelInputs() {
     const v = parseFloat(el.value);
     return Number.isFinite(v) ? v : fallback;
   };
+  const paperSize = document.getElementById('lyPaperSize')?.value || workingLayoutConfig.paperSize || 'A4';
+  const paperOrientation = document.getElementById('lyPaperOrientation')?.value || workingLayoutConfig.paperOrientation || '';
+  const envPerPage = parseInt(document.getElementById('lyEnvelopePerPage')?.value || '2', 10) === 1 ? 1 : 2;
+  const envBorderEl = document.getElementById('lyEnvelopeShowBorder');
+
   workingLayoutConfig = Object.assign({}, workingLayoutConfig, {
+    paperSize,
+    paperOrientation,
+    customWidthMm: num('lyCustomWidthMm', workingLayoutConfig.customWidthMm || 220),
+    customHeightMm: num('lyCustomHeightMm', workingLayoutConfig.customHeightMm || 110),
+    envelopePerPage: envPerPage,
+    envelopeShowBorder: envBorderEl ? Boolean(envBorderEl.checked) : true,
     fontSizePt: num('lyFontSizePt', DEFAULT_LAYOUT_CONFIG.fontSizePt),
     lineHeight: num('lyLineHeight', DEFAULT_LAYOUT_CONFIG.lineHeight),
     indentMm: num('lyIndentMm', DEFAULT_LAYOUT_CONFIG.indentMm),
@@ -1479,7 +1642,6 @@ function unlockPageForFreeEditing(pageEl) {
   const scale = Math.max(0.2, (pageEl.getBoundingClientRect().width / Math.max(1, pageEl.offsetWidth)) || currentZoomScale || 1);
 
   if (pType === 'envelope') {
-    // ปลดล็อคซองจดหมายจาก flex justify-content:space-between เป็น block เพื่อขยับ "เรียน ผู้อำนวยการ..." ขึ้น-ลง-ซ้าย-ขวาอิสระ!
     pageEl.querySelectorAll('.envelope-box:not(.envelope-box-empty)').forEach((box) => {
       const topTbl = box.children[0];
       const botTbl = box.children[1];
@@ -1870,7 +2032,6 @@ function shiftBlockHorizontal(deltaMm) {
   const block = getCurrentEditableBlock();
   if (!block) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการขยับก่อน'); return; }
 
-  // ถ้าอยู่บนซองจดหมายตรงบรรทัด "เรียน" ให้ขยับช่องซ้ายสุดของตารางผู้รับทั้งชุดซ้าย-ขวาได้!
   const envRole = block.getAttribute('data-env-role');
   const envBottom = block.closest('[data-env-bottom="1"]');
   if (envBottom && envRole === 'recLabel') {
@@ -1924,7 +2085,6 @@ function adjustBlockMarginTop(deltaPt) {
   const block = getCurrentEditableBlock();
   if (!block) { alert('กรุณาคลิกวางเคอร์เซอร์ที่บรรทัดที่ต้องการปรับช่องว่างก่อน'); return; }
 
-  // ถ้าคลิกที่บรรทัดบนสุดของบล็อกผู้รับในซองจดหมาย (เรียน / recTitle) -> ขยับทั้งบล็อกขึ้น-ลงได้อิสระ!
   const envBottom = block.closest('[data-env-bottom="1"]');
   const envRole = block.getAttribute('data-env-role');
   if (envBottom && (envRole === 'recLabel' || envRole === 'recTitle')) {
@@ -1977,11 +2137,12 @@ function insertHtmlAtCaret(htmlStr) {
 function addBlankA4Page() {
   const root = document.getElementById('a4PreviewRoot');
   const tpl = getActiveTemplate();
-  const isLand = tpl && (tpl.orientation === 'landscape' || tpl.category === 'envelope');
+  const geom = getEffectivePageGeometry(tpl, workingLayoutConfig);
   const pageCount = root.querySelectorAll('.a4-page').length;
   const blank = document.createElement('div');
-  blank.className = `a4-page ${isLand ? 'a4-page-landscape' : 'a4-page-external'} is-unlocked-free`;
+  blank.className = `a4-page ${geom.isLandscape ? 'a4-page-landscape' : 'a4-page-external'} is-unlocked-free`;
   blank.setAttribute('data-page-type', 'blank');
+  blank.setAttribute('data-orientation', geom.orientation);
   blank.setAttribute('data-page-idx', String(pageCount));
   if (isWordEditMode) {
     blank.setAttribute('contenteditable', 'true');
@@ -1990,6 +2151,7 @@ function addBlankA4Page() {
   }
   blank.innerHTML = `<p data-free-block="1" style="margin:0 0 ${workingLayoutConfig.paragraphGapPt}pt 0; text-indent:${workingLayoutConfig.indentMm}mm; text-align:left; font-size:${workingLayoutConfig.fontSizePt}pt; color:#000000;">(พิมพ์ข้อความหรือจัดหน้าเพิ่มเติมในหน้านี้...)</p>`;
   root.appendChild(blank);
+  syncPageDomClassesOnly();
   markManualLayoutDirty();
   blank.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -2474,7 +2636,6 @@ function insertNewEditableTable() {
 // ==========================================
 // 4. การแสดงผลกระดาษ A4 (รวมซองจดหมาย), ล็อคพิมพ์ และส่งออก Word
 // ==========================================
-
 function renderGarudaHtml(sizeCm) {
   return `<img src="${GARUDA_SRC}" alt="ตราครุฑ" style="height:${sizeCm}cm; width:auto; display:block; margin:0 auto; object-fit:contain;" onerror="this.style.display='none'" />`;
 }
@@ -2629,20 +2790,31 @@ function renderEnvelopeBoxHtml(tpl, vals, schoolRow, slotIdx = 0) {
 }
 
 function renderEnvelopePageHtml(tpl, vals, slot1Person, slot2Person, pageIdx = 0) {
+  const cfg = workingLayoutConfig;
+  const geom = getEffectivePageGeometry(tpl, cfg);
+  const perPage = cfg.envelopePerPage === 1 ? 1 : 2;
+  const cls = [
+    'a4-page',
+    'a4-page-envelope',
+    geom.isLandscape ? 'a4-page-landscape' : '',
+    perPage === 1 ? 'envelope-single' : '',
+    cfg.envelopeShowBorder === false ? 'envelope-no-border' : ''
+  ].filter(Boolean).join(' ');
+
   const slot1Html = renderEnvelopeBoxHtml(tpl, vals, slot1Person, 0);
-  const slot2Html = slot2Person
-    ? renderEnvelopeBoxHtml(tpl, vals, slot2Person, 1)
-    : '<div class="envelope-box envelope-box-empty" style="visibility:hidden; border:none;"></div>';
-  return `<div class="a4-page a4-page-envelope a4-page-landscape" data-page-type="envelope" data-orientation="landscape" data-page-idx="${pageIdx}"><div class="envelope-sheet-grid">${slot1Html}${slot2Html}</div></div>`;
+  const slot2Html = perPage === 2
+    ? (slot2Person ? renderEnvelopeBoxHtml(tpl, vals, slot2Person, 1) : '<div class="envelope-box envelope-box-empty" style="visibility:hidden; border:none;"></div>')
+    : '';
+  return `<div class="${cls}" data-page-type="envelope" data-orientation="${geom.orientation}" data-page-idx="${pageIdx}"><div class="envelope-sheet-grid">${slot1Html}${slot2Html}</div></div>`;
 }
 
 function renderFreePageHtml(tpl, vals, person, pageIdx = 0) {
   const cfg = workingLayoutConfig;
+  const geom = getEffectivePageGeometry(tpl, cfg);
   const eff = getEffectiveValuesForPerson(vals, person);
-  const isLand = tpl.orientation === 'landscape';
   const subject = resolveTokens(eff.subject || tpl.name || '', eff, person, tpl);
   const paragraphs = getEffectiveParagraphs(tpl, eff, person);
-  return `<div class="a4-page ${isLand ? 'a4-page-landscape' : 'a4-page-external'}" data-page-type="free" data-orientation="${isLand ? 'landscape' : 'portrait'}" data-page-idx="${pageIdx}"><div>${subject ? `<p data-free-block="1" data-slot="subject_0" style="margin:0 0 10pt 0; font-weight:bold; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(subject)}</p>` : ''}<div data-doc-region="body">${paragraphs.map((p, i) => `<p data-free-block="1" data-slot="body_${i}" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(p)}</p>`).join('')}</div></div></div>`;
+  return `<div class="a4-page ${geom.isLandscape ? 'a4-page-landscape' : 'a4-page-external'}" data-page-type="free" data-orientation="${geom.orientation}" data-page-idx="${pageIdx}"><div>${subject ? `<p data-free-block="1" data-slot="subject_0" style="margin:0 0 10pt 0; font-weight:bold; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(subject)}</p>` : ''}<div data-doc-region="body">${paragraphs.map((p, i) => `<p data-free-block="1" data-slot="body_${i}" style="margin:0 0 ${cfg.paragraphGapPt}pt 0; text-indent:${cfg.indentMm}mm; font-size:${cfg.fontSizePt}pt; color:#000000;">${escapeHtml(p)}</p>`).join('')}</div></div></div>`;
 }
 
 function renderAttachmentPageHtml(tpl, vals, rows, pageIdx = 1) {
@@ -2660,14 +2832,22 @@ function renderFreshPreviewFromTemplate() {
   const tpl = getActiveTemplate();
   if (!tpl) return;
   const pages = [];
+  const geom = getEffectivePageGeometry(tpl, workingLayoutConfig);
+
   if (tpl.category === 'envelope') {
     const schools = getEnvelopeSchoolsList();
-    for (let i = 0; i < schools.length; i += 2) pages.push(renderEnvelopePageHtml(tpl, fieldValues, schools[i], schools[i + 1] || null, pages.length));
+    const perPage = workingLayoutConfig.envelopePerPage === 1 ? 1 : 2;
+    for (let i = 0; i < schools.length; i += perPage) {
+      pages.push(renderEnvelopePageHtml(tpl, fieldValues, schools[i], perPage === 2 ? (schools[i + 1] || null) : null, pages.length));
+    }
     document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
-    document.getElementById('previewMetaLabel').textContent = `กระดาษ A4 แนวนอน · ${schools.length} ซอง (ช่องละ 1 โรงเรียน) · ${pages.length} หน้า`;
+    document.getElementById('previewMetaLabel').textContent =
+      `${geom.label} · ${geom.isLandscape ? 'แนวนอน' : 'แนวตั้ง'} · ${schools.length} ซอง (${perPage} ซอง/หน้า) · ${pages.length} หน้า`;
+    syncPageDomClassesOnly();
     updateWordEditStatusUI();
     return;
   }
+
   if (tpl.category === 'free') {
     if (printMode === 'individual' && peopleList.length > 0) peopleList.forEach((p) => pages.push(renderFreePageHtml(tpl, fieldValues, p, pages.length)));
     else pages.push(renderFreePageHtml(tpl, fieldValues, peopleList[0], pages.length));
@@ -2681,7 +2861,8 @@ function renderFreshPreviewFromTemplate() {
     if (includeAttachment) pages.push(renderAttachmentPageHtml(tpl, fieldValues, peopleList, pages.length));
   }
   document.getElementById('a4PreviewRoot').innerHTML = pages.join('');
-  document.getElementById('previewMetaLabel').textContent = `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
+  document.getElementById('previewMetaLabel').textContent = `${geom.label} · ${peopleList.length} รายชื่อ · ${pages.length} หน้า`;
+  syncPageDomClassesOnly();
   updateWordEditStatusUI();
 }
 
@@ -2703,12 +2884,17 @@ async function loadGarudaDataUrl() {
   });
 }
 
-function convertEnvelopePageForWord(pageClone, cfg) {
+function convertEnvelopePageForWord(pageClone, cfg, geom) {
   const boxes = Array.from(pageClone.querySelectorAll('.envelope-box:not(.envelope-box-empty)'));
   if (boxes.length === 0) return pageClone.innerHTML;
+  const borderCss = cfg.envelopeShowBorder === false ? 'border:none;' : 'border:1.5px solid #000000;';
+  const padCss = cfg.envelopeShowBorder === false ? 'padding:0;' : 'padding:6mm 9mm;';
+  const hCm = cfg.envelopePerPage === 1
+    ? Math.max(4, (geom.heightMm / 10) - cfg.marginTopCm - cfg.marginBottomCm - 0.3).toFixed(1)
+    : '8.6';
   return boxes.map((box, idx) => {
     const gapRow = idx === 0 && boxes.length > 1 ? '<p style="margin:0; font-size:8pt; line-height:0.6cm;">&nbsp;</p>' : '';
-    return `<table style="width:100%; border-collapse:collapse; border:1.5px solid #000000; height:8.6cm; font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt;"><tr style="height:8.6cm;"><td style="border:1.5px solid #000000; padding:6mm 9mm; vertical-align:middle; color:#000000;">${box.innerHTML}</td></tr></table>${gapRow}`;
+    return `<table style="width:100%; border-collapse:collapse; ${borderCss} height:${hCm}cm; font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt;"><tr style="height:${hCm}cm;"><td style="${borderCss} ${padCss} vertical-align:middle; color:#000000;">${box.innerHTML}</td></tr></table>${gapRow}`;
   }).join('\n');
 }
 
@@ -2716,7 +2902,7 @@ async function exportToWordDoc() {
   const tpl = getActiveTemplate();
   if (!tpl) return;
   const cfg = workingLayoutConfig;
-  const isLandscape = tpl.orientation === 'landscape' || tpl.category === 'envelope';
+  const geom = getEffectivePageGeometry(tpl, cfg);
   const garudaDataUrl = await loadGarudaDataUrl();
 
   const clone = document.getElementById('a4PreviewRoot').cloneNode(true);
@@ -2730,12 +2916,12 @@ async function exportToWordDoc() {
     page.classList.remove('is-word-editing');
     page.style.width = '100%'; page.style.minHeight = 'auto'; page.style.height = 'auto';
     page.style.padding = '0'; page.style.margin = '0'; page.style.boxShadow = 'none'; page.style.color = '#000000';
-    const bodyContent = page.getAttribute('data-page-type') === 'envelope' ? convertEnvelopePageForWord(page, cfg) : page.innerHTML;
+    const bodyContent = page.getAttribute('data-page-type') === 'envelope' ? convertEnvelopePageForWord(page, cfg, geom) : page.innerHTML;
     const pageBreak = idx < pages.length - 1 ? '<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />' : '';
     return `<div style="font-family:'TH Sarabun New','Sarabun',sans-serif; font-size:${cfg.fontSizePt}pt; line-height:${cfg.lineHeight}; color:#000000;">${bodyContent}</div>${pageBreak}`;
   }).join('\n');
 
-  const pageSizeDecl = isLandscape ? 'size: 29.7cm 21cm; mso-page-orientation: landscape;' : 'size: 21cm 29.7cm;';
+  const pageSizeDecl = `size: ${geom.widthMm}mm ${geom.heightMm}mm;${geom.isLandscape ? ' mso-page-orientation: landscape;' : ''}`;
   const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>${escapeHtml(tpl.shortName || tpl.name)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]--><style>@page WordSection1 { ${pageSizeDecl} margin: ${cfg.marginTopCm}cm ${cfg.marginRightCm}cm ${cfg.marginBottomCm}cm ${cfg.marginLeftCm}cm; mso-header-margin: 1.25cm; mso-footer-margin: 1.25cm; mso-paper-source: 0; } div.WordSection1 { page: WordSection1; } body, p, td, th, div, span { font-family: 'TH Sarabun New', 'TH SarabunPSK', 'Sarabun', sans-serif; font-size: ${cfg.fontSizePt}pt; line-height: ${cfg.lineHeight}; color: #000000; } .doc-indent, .doc-indent-singleline { text-indent: ${cfg.indentMm}mm; } table { border-collapse: collapse; }</style></head><body><div class="WordSection1">${pagesHtml}</div></body></html>`;
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -2866,7 +3052,9 @@ function renderPreview(forceFresh = false, ignoreSaved = false) {
     root.innerHTML = savedHtml;
     isManualLayoutActive = true;
     const totalPages = root.querySelectorAll('.a4-page').length;
-    document.getElementById('previewMetaLabel').textContent = `ตัวอย่างกระดาษ A4 · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
+    const geom = getEffectivePageGeometry(tpl, workingLayoutConfig);
+    document.getElementById('previewMetaLabel').textContent = `${geom.label} · ${peopleList.length} รายชื่อ · ${totalPages} หน้า (ล็อคฟอร์มที่บันทึกไว้)`;
+    syncPageDomClassesOnly();
     updateWordEditStatusUI();
     return;
   }
@@ -3285,7 +3473,7 @@ function confirmPasteImport() {
 }
 
 // ==========================================
-// 6.5 Admin Modal: ตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม (#fieldMapperModal)
+// 6.5 Admin Modal: ตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม
 // ==========================================
 
 function getMapperSlotDefinitions(tpl) {
@@ -3387,7 +3575,6 @@ function renderMapperSlots() {
   const sb = tpl.slotBindings || {};
 
   container.innerHTML = defs.map((d) => {
-    const cur = (sb[d.key] !== undefined && sb[d.key] !== null) ? sb[d.key] : d.defaultVal;
     return `
       <div class="bg-white border border-slate-200 rounded-lg p-2.5">
         <label class="block font-semibold text-slate-700 mb-1">${escapeHtml(d.label)}</label>
@@ -3436,7 +3623,6 @@ function saveFieldMapperSettings() {
   });
   tpl.slotBindings = newSlots;
 
-  // รีแมปข้อมูล Excel ที่โหลดไว้แล้วทันทีตามการจับคู่ใหม่!
   let remappedAny = false;
   peopleList = peopleList.map((p) => {
     if (p.rawRow && Object.keys(p.rawRow).length > 0) {
@@ -3698,6 +3884,64 @@ function bindAllEvents() {
   document.getElementById('downloadDocBtn')?.addEventListener('click', exportToWordDoc);
   document.getElementById('printPdfBtn')?.addEventListener('click', printPdf);
 
+  // ตั้งแนวกระดาษ (แนวตั้ง / แนวนอน) + รูปแบบซองขาว
+  const applyOrientationChoice = (nextOrient) => {
+    const tpl = getActiveTemplate();
+    workingLayoutConfig.paperOrientation = nextOrient;
+    if (workingLayoutConfig.paperSize === 'CUSTOM') {
+      const w = Number(workingLayoutConfig.customWidthMm) || 220;
+      const h = Number(workingLayoutConfig.customHeightMm) || 110;
+      workingLayoutConfig.customWidthMm = nextOrient === 'landscape' ? Math.max(w, h) : Math.min(w, h);
+      workingLayoutConfig.customHeightMm = nextOrient === 'landscape' ? Math.min(w, h) : Math.max(w, h);
+    }
+    if (tpl) tpl.orientation = nextOrient;
+    syncLayoutPanelInputs();
+    syncPageDomClassesOnly();
+    setFormSaveStatus('dirty');
+  };
+
+  document.getElementById('quickPortraitBtn')?.addEventListener('click', () => applyOrientationChoice('portrait'));
+  document.getElementById('quickLandscapeBtn')?.addEventListener('click', () => applyOrientationChoice('landscape'));
+
+  document.getElementById('envPresetSelect')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    const prevPerPage = workingLayoutConfig.envelopePerPage === 1 ? 1 : 2;
+    if (val === 'A4_2UP') {
+      Object.assign(workingLayoutConfig, { paperSize: 'A4', paperOrientation: 'landscape', envelopePerPage: 2, envelopeShowBorder: true, marginTopCm: 1.2, marginBottomCm: 1.2, marginLeftCm: 1.5, marginRightCm: 1.5 });
+    } else if (val === 'A4_2UP_PORTRAIT') {
+      Object.assign(workingLayoutConfig, { paperSize: 'A4', paperOrientation: 'portrait', envelopePerPage: 2, envelopeShowBorder: true, marginTopCm: 1.2, marginBottomCm: 1.2, marginLeftCm: 1.5, marginRightCm: 1.5 });
+    } else if (val === 'WHITE_DL') {
+      Object.assign(workingLayoutConfig, { paperSize: 'ENV_DL', paperOrientation: 'landscape', envelopePerPage: 1, envelopeShowBorder: false, marginTopCm: 0.9, marginBottomCm: 0.9, marginLeftCm: 1.2, marginRightCm: 1.2 });
+    } else if (val === 'WHITE_9_TH') {
+      Object.assign(workingLayoutConfig, { paperSize: 'ENV_9_TH', paperOrientation: 'landscape', envelopePerPage: 1, envelopeShowBorder: false, marginTopCm: 0.9, marginBottomCm: 0.9, marginLeftCm: 1.2, marginRightCm: 1.2 });
+    } else if (val === 'WHITE_C5') {
+      Object.assign(workingLayoutConfig, { paperSize: 'ENV_C5', paperOrientation: 'landscape', envelopePerPage: 1, envelopeShowBorder: false, marginTopCm: 1.2, marginBottomCm: 1.2, marginLeftCm: 1.5, marginRightCm: 1.5 });
+    } else if (val === 'WHITE_C4') {
+      Object.assign(workingLayoutConfig, { paperSize: 'ENV_C4', paperOrientation: 'landscape', envelopePerPage: 1, envelopeShowBorder: false, marginTopCm: 1.5, marginBottomCm: 1.5, marginLeftCm: 1.8, marginRightCm: 1.8 });
+    } else if (val === 'WHITE_A4_1UP') {
+      Object.assign(workingLayoutConfig, { paperSize: 'A4', paperOrientation: 'landscape', envelopePerPage: 1, envelopeShowBorder: false, marginTopCm: 1.2, marginBottomCm: 1.2, marginLeftCm: 1.5, marginRightCm: 1.5 });
+    } else if (val === 'CUSTOM') {
+      Object.assign(workingLayoutConfig, { paperSize: 'CUSTOM', envelopePerPage: 1, envelopeShowBorder: false });
+      isLayoutPanelOpen = true;
+      document.getElementById('layoutInspectorPanel')?.classList.remove('hidden');
+    }
+
+    syncLayoutPanelInputs();
+    syncPageDomClassesOnly();
+    if (prevPerPage !== workingLayoutConfig.envelopePerPage) {
+      if (isManualLayoutActive || isWordEditMode) injectDataIntoForm();
+      else renderFreshPreviewFromTemplate();
+    }
+    setFormSaveStatus('dirty');
+  });
+
+  document.getElementById('envShowBorderChk')?.addEventListener('change', (e) => {
+    workingLayoutConfig.envelopeShowBorder = e.target.checked;
+    syncLayoutPanelInputs();
+    syncPageDomClassesOnly();
+    setFormSaveStatus('dirty');
+  });
+
   document.getElementById('dedupeSchoolChk')?.addEventListener('change', (e) => { dedupeSchoolsForEnvelope = e.target.checked; injectDataIntoForm(); });
   document.querySelectorAll('input[name="printMode"]').forEach((rad) => rad.addEventListener('change', (e) => {
     printMode = e.target.value;
@@ -3830,7 +4074,7 @@ function bindAllEvents() {
   document.getElementById('wordMoveUpBtn')?.addEventListener('click', () => moveBlockVertical(-1));
   document.getElementById('wordMoveDownBtn')?.addEventListener('click', () => moveBlockVertical(1));
   document.getElementById('wordInsertTabBtn')?.addEventListener('click', () => insertHtmlAtCaret('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'));
- document.getElementById('wordInsertLineBtn')?.addEventListener('click', () => {
+  document.getElementById('wordInsertLineBtn')?.addEventListener('click', () => {
     const block = getCurrentEditableBlock();
     if (block && block.parentElement) {
       const p = makeFreeP('&nbsp;', `margin:0; font-size:${workingLayoutConfig.fontSizePt}pt; color:#000000;`);
@@ -3861,10 +4105,55 @@ function bindAllEvents() {
   });
 
   document.getElementById('resetLayoutConfigBtn')?.addEventListener('click', () => {
-    workingLayoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG);
+    const tpl = getActiveTemplate();
+    workingLayoutConfig = Object.assign({}, DEFAULT_LAYOUT_CONFIG, tpl?.category === 'envelope'
+      ? { fontSizePt: 15, lineHeight: 1.24, marginTopCm: 1.2, marginRightCm: 1.5, marginBottomCm: 1.2, marginLeftCm: 1.5, paperOrientation: 'landscape' }
+      : {});
     syncLayoutPanelInputs();
-    applyLayoutStylesToDocument(workingLayoutConfig);
+    syncPageDomClassesOnly();
     if (!isManualLayoutActive) renderFreshPreviewFromTemplate();
+    setFormSaveStatus('dirty');
+  });
+
+  document.getElementById('lyPaperSize')?.addEventListener('change', (e) => {
+    workingLayoutConfig.paperSize = e.target.value;
+    syncLayoutPanelInputs();
+    syncPageDomClassesOnly();
+    setFormSaveStatus('dirty');
+  });
+
+  document.getElementById('lyPaperOrientation')?.addEventListener('change', (e) => {
+    applyOrientationChoice(e.target.value);
+  });
+
+  ['lyCustomWidthMm', 'lyCustomHeightMm'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', () => {
+      workingLayoutConfig.paperSize = 'CUSTOM';
+      readLayoutPanelInputs();
+      const w = workingLayoutConfig.customWidthMm;
+      const h = workingLayoutConfig.customHeightMm;
+      workingLayoutConfig.paperOrientation = w > h ? 'landscape' : 'portrait';
+      document.getElementById('lyPaperSize').value = 'CUSTOM';
+      document.getElementById('lyPaperOrientation').value = workingLayoutConfig.paperOrientation;
+      syncPageDomClassesOnly();
+      setFormSaveStatus('dirty');
+    });
+  });
+
+  document.getElementById('lyEnvelopePerPage')?.addEventListener('change', (e) => {
+    workingLayoutConfig.envelopePerPage = parseInt(e.target.value, 10) === 1 ? 1 : 2;
+    syncPageDomClassesOnly();
+    if (getActiveTemplate()?.category === 'envelope') {
+      if (isManualLayoutActive || isWordEditMode) injectDataIntoForm();
+      else renderFreshPreviewFromTemplate();
+    }
+    setFormSaveStatus('dirty');
+  });
+
+  document.getElementById('lyEnvelopeShowBorder')?.addEventListener('change', (e) => {
+    workingLayoutConfig.envelopeShowBorder = e.target.checked;
+    syncPaperAndEnvelopeUI();
+    syncPageDomClassesOnly();
     setFormSaveStatus('dirty');
   });
 
@@ -3957,15 +4246,28 @@ function bindAllEvents() {
     }
 
     let newTpl;
-    if (catChoice === 'envelope-outbound' || catChoice === 'envelope-return') {
-      const refIdx = catChoice === 'envelope-return' ? 3 : 2;
-      newTpl = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES[refIdx]));
+    if (catChoice === 'envelope-outbound' || catChoice === 'envelope-return' || catChoice === 'envelope-white-outbound' || catChoice === 'envelope-white-return') {
+      const isReturn = catChoice === 'envelope-return' || catChoice === 'envelope-white-return';
+      const isWhite = catChoice === 'envelope-white-outbound' || catChoice === 'envelope-white-return';
+      newTpl = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES[isReturn ? 3 : 2]));
       newTpl.id = `custom-${Date.now()}`;
       newTpl.workGroupId = workGroupId;
       newTpl.name = name;
       newTpl.shortName = name.slice(0, 50);
       newTpl.isSystem = false;
       newTpl.savedFormHtml = '';
+      if (isWhite) {
+        newTpl.layoutConfig = Object.assign({}, newTpl.layoutConfig, {
+          paperSize: 'ENV_DL',
+          paperOrientation: 'landscape',
+          envelopePerPage: 1,
+          envelopeShowBorder: false,
+          marginTopCm: 0.9,
+          marginBottomCm: 0.9,
+          marginLeftCm: 1.2,
+          marginRightCm: 1.2
+        });
+      }
     } else if (catChoice === 'free-portrait' || catChoice === 'free-landscape') {
       const isLand = catChoice === 'free-landscape';
       newTpl = ensureTemplateDefaults({
