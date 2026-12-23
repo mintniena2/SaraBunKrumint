@@ -94,6 +94,10 @@
       background: #ffffff;
     }
 
+    .a4-page.is-unlocked-free .envelope-box {
+      display: block !important;
+    }
+
     .a4-page.is-word-editing {
       outline: 2px dashed #2563eb;
       outline-offset: 2px;
@@ -106,6 +110,14 @@
 
     .a4-page.is-word-editing .doc-indent-singleline {
       white-space: pre-wrap !important;
+    }
+
+    .a4-page.is-word-editing .excel-var-chip {
+      background-color: #dbeafe;
+      border: 1px dashed #2563eb;
+      border-radius: 3px;
+      padding: 0 3px;
+      color: #1e3a8a;
     }
 
     .a4-page.is-word-editing p:hover,
@@ -269,6 +281,13 @@
         white-space: nowrap !important;
       }
 
+      .excel-var-chip {
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        color: #000000 !important;
+      }
+
       .a4-page *:not([data-doc-region="copyStamp"]):not([data-slot^="copyStamp"]) {
         color: #000000 !important;
         border-color: #000000 !important;
@@ -335,6 +354,9 @@
     <div class="flex flex-wrap items-center gap-2">
       <button id="adminToggleBtn" type="button" class="px-3 py-1.5 text-xs font-medium bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 rounded-lg cursor-pointer">
         🔒 โหมดแอดมิน
+      </button>
+      <button id="openMapperFromAdminHeaderBtn" type="button" class="hidden px-3 py-1.5 text-xs font-semibold bg-sky-500 hover:bg-sky-600 text-slate-950 rounded-lg cursor-pointer">
+        🔗 ตั้งค่าจับคู่ Excel → ฟอร์ม
       </button>
       <button id="openAdminDesignerBtn" type="button" class="hidden px-3 py-1.5 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg cursor-pointer">
         ⚙️ ออกแบบเว็บ / ปุ่ม / ซิงค์ชีต
@@ -574,6 +596,13 @@
             <button id="wordTblPadLessBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">⇕- กระชับ</button>
             <button id="wordTblToggleBorderBtn" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer">🔲 เส้นขอบ</button>
             <button id="wordInsertTableBtn" type="button" class="px-2 py-1 bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-900 rounded font-medium cursor-pointer ml-auto">+ แทรกตารางใหม่</button>
+          </div>
+
+          <!-- แถบวางตัวแปร Excel ลงตรงจุดเคอร์เซอร์ + ตั้งค่าจับคู่ -->
+          <div id="wordExcelVarBar" class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+            <span class="text-[11px] font-semibold text-sky-900 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">📌 จิ้มวางข้อมูล Excel:</span>
+            <div id="excelVarButtonsWrap" class="flex flex-wrap items-center gap-1 flex-1"></div>
+            <button id="openFieldMapperBtn" type="button" class="px-2.5 py-1 bg-amber-400 hover:bg-amber-500 text-slate-950 rounded font-bold cursor-pointer">🔗 ตั้งค่าจับคู่ Excel → ฟอร์ม</button>
           </div>
         </div>
 
@@ -830,7 +859,7 @@
         <h3 class="text-sm font-bold text-slate-900">เข้าสู่โหมดผู้ดูแลระบบ (Admin)</h3>
         <button id="closeAdminLoginBtn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">&times;</button>
       </div>
-      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อจัดการงาน เพิ่มเอกสาร เพิ่ม/ลดปุ่ม และตั้งค่าเชื่อมต่อ Google Sheets (รหัสเริ่มต้น: <code>admin1234</code>)</p>
+      <p class="text-xs text-slate-500">กรอกรหัสผ่านแอดมินเพื่อจัดการงาน เพิ่มเอกสาร ตั้งค่าจับคู่ Excel และซิงค์ Google Sheets (รหัสเริ่มต้น: <code>admin1234</code>)</p>
       <input id="adminPasswordInput" type="password" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/30" placeholder="รหัสผ่านแอดมิน" />
       <div class="flex justify-end gap-2 pt-1">
         <button id="cancelAdminLoginBtn" type="button" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg cursor-pointer">ยกเลิก</button>
@@ -851,7 +880,6 @@
       </div>
 
       <div class="p-5 overflow-y-auto space-y-6 text-xs">
-        <!-- ส่วนที่ 0: จัดการงาน / หัวข้อหมวดหมู่ -->
         <section class="border border-blue-200 bg-blue-50/30 rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -889,7 +917,6 @@
           </div>
         </section>
 
-        <!-- ส่วนที่ 1: ปุ่มลัด -->
         <section class="border border-slate-200 rounded-xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-slate-800">1. จัดการปุ่มลัดบนหน้าเว็บ</h3>
           <div id="adminButtonsList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white"></div>
@@ -966,8 +993,15 @@
         </section>
 
         <section class="border border-slate-200 rounded-xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-slate-800">3. กำหนดคอลัมน์ตาราง Excel ของเอกสาร: <span id="adminColTplName" class="text-blue-700"></span></h3>
-          <p class="text-slate-500">เลือกเปิด/ปิด หรือเพิ่มคอลัมน์ที่จะแสดงในตาราง Excel ของเอกสารนี้</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">3. กำหนดคอลัมน์ตาราง Excel ของเอกสาร: <span id="adminColTplName" class="text-blue-700"></span></h3>
+              <p class="text-slate-500">เลือกเปิด/ปิด เพิ่มคอลัมน์ หรือตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม</p>
+            </div>
+            <button id="openMapperFromAdminDesignerBtn" type="button" class="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-slate-950 font-bold rounded-lg cursor-pointer">
+              🔗 ตั้งค่าจับคู่ Excel → ฟอร์ม
+            </button>
+          </div>
           <div id="adminColumnsList" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
             <input id="newColKeyInput" type="text" class="border border-slate-300 rounded-lg px-2.5 py-1.5 w-36" placeholder="รหัสตัวแปร (key)" />
@@ -992,6 +1026,68 @@
             <button id="saveAppsScriptUrlBtn" type="button" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg cursor-pointer">🔗 บันทึกและเชื่อมต่อชีต</button>
           </div>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: ตั้งค่าฟอร์ม & จับคู่คอลัมน์ Excel → จุดวางในฟอร์ม (Admin) -->
+  <div id="fieldMapperModal" class="no-print fixed inset-0 z-[55] hidden bg-slate-900/70 backdrop-blur-xs items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold">🔗 ตั้งค่าจับคู่คอลัมน์ Excel → จุดวางในฟอร์ม (<span id="mapperTplName" class="text-amber-300"></span>)</h2>
+          <p class="text-[11px] text-slate-300">กำหนดได้เลยว่าหัวคอลัมน์ไหนจาก Excel ให้ดึงไปวางที่จุดไหนในฟอร์มนี้ (บันทึกถาวร)</p>
+        </div>
+        <button id="closeFieldMapperBtn" type="button" class="text-slate-300 hover:text-white text-xl font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-6 text-xs">
+        <!-- ส่วน ก: จับคู่หัวคอลัมน์ Excel -->
+        <section class="border border-sky-200 bg-sky-50/40 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-sky-950">1. จับคู่ชื่อหัวคอลัมน์ใน Excel → ตัวแปรของระบบ</h3>
+              <p class="text-slate-600">หากไฟล์ Excel ของคุณใช้ชื่อหัวตารางต่างออกไป (เช่น "ชื่อโรงเรียน", "ชื่อสถานศึกษา", "ที่อยู่") เลือกจับคู่ที่นี่ได้ทันที</p>
+            </div>
+            <label class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg cursor-pointer">
+              📂 โหลดหัวคอลัมน์จากไฟล์ Excel
+              <input id="mapperExcelSampleInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            </label>
+          </div>
+          <div class="border border-slate-200 rounded-xl bg-white overflow-hidden">
+            <table class="w-full border-collapse text-xs">
+              <thead class="bg-slate-100 text-slate-800">
+                <tr>
+                  <th class="border-b border-slate-200 px-3 py-2 text-left">ชื่อหัวคอลัมน์ในไฟล์ Excel</th>
+                  <th class="border-b border-slate-200 px-3 py-2 text-left">ให้นำไปใส่ในตัวแปร</th>
+                </tr>
+              </thead>
+              <tbody id="excelColMappingBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ส่วน ข: กำหนดข้อความที่แสดงในแต่ละจุดของฟอร์ม -->
+        <section class="border border-amber-200 bg-amber-50/40 rounded-xl p-4 space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-amber-950">2. กำหนดข้อมูลที่จะวางในแต่ละจุดของฟอร์มนี้</h3>
+            <p class="text-slate-600">พิมพ์ข้อความผสมตัวแปรได้อิสระ หรือคลิกปุ่มตัวแปรด้านล่างเพื่อแทรก (เช่น <code>ผู้อำนวยการ {{สถานศึกษาเดิม}}</code>)</p>
+          </div>
+          <div class="bg-white border border-amber-200 rounded-lg p-2 space-y-1.5">
+            <div class="text-[11px] font-semibold text-slate-600">คลิกเพื่อแทรกตัวแปรลงในช่องที่กำลังพิมพ์อยู่:</div>
+            <div id="mapperVarPillsWrap" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div id="mapperSlotsContainer" class="space-y-3"></div>
+        </section>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-white flex flex-wrap items-center justify-end gap-2 text-xs">
+        <button id="cancelFieldMapperBtn" type="button" class="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium rounded-lg cursor-pointer">
+          ยกเลิก
+        </button>
+        <button id="saveFieldMapperBtn" type="button" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-xs cursor-pointer">
+          ✅ บันทึกการตั้งค่าและอัปเดตฟอร์มทันที
+        </button>
       </div>
     </div>
   </div>
