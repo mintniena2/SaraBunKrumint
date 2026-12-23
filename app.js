@@ -761,9 +761,11 @@ function populateEnvelopeBoxFromData(boxEl, tpl, vals, schoolRow) {
   const data = resolveEnvelopeSlotValues(tpl, vals, schoolRow);
 
   const setRoleHtml = (role, textVal) => {
-    const el = boxEl.querySelector(`[data-env-role="${role}"]`);
-    if (!el) return;
-    // ถ้าแอดมินวางชิปตัวแปรเองไว้ในบรรทัดนี้ ให้แทนที่เฉพาะชิป
+    const els = Array.from(boxEl.querySelectorAll(`[data-env-role="${role}"]`));
+    if (els.length === 0) return;
+    // ลบบรรทัดซ้ำที่อาจเกิดจากการกด Enter ทิ้งให้เหลือตัวเดียว
+    for (let i = 1; i < els.length; i++) els[i].remove();
+    const el = els[0];
     if (el.querySelector('[data-bind-tpl]')) {
       applyBoundChipsInElement(el, data.eff, schoolRow, tpl);
       return;
@@ -3198,7 +3200,10 @@ function handleExcelFileUpload(file, applyDirectly = true, onHeadersLoaded = nul
       if (!Array.isArray(rows) || rows.length === 0) { alert('ไม่พบข้อมูลในไฟล์ Excel'); return; }
 
       const headersFound = [];
-      rows.forEach((raw) => Object.keys(raw).forEach((k) => { const tk = k.trim(); if (tk && !headersFound.includes(tk)) headersFound.push(tk); }));
+      rows.forEach((raw) => Object.keys(raw).forEach((k) => {
+        const tk = k.trim();
+        if (tk && !tk.startsWith('__EMPTY') && !headersFound.includes(tk)) headersFound.push(tk);
+      }));
       lastExcelHeaders = headersFound;
       saveExcelHeadersLocal();
 
